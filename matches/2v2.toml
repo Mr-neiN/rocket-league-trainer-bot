@@ -1,0 +1,31 @@
+#:schema https://rlbot.org/schemas/match.json
+[rlbot]
+launcher = "Epic"  # or "Steam"
+auto_start_agents = true
+wait_for_agents = true
+
+[match]
+game_mode = "Soccer"
+game_map_upk = "Stadium_P"
+existing_match_behavior = "Restart"
+enable_state_setting = false
+
+[mutators]
+match_length = "FiveMinutes"
+
+[[cars]]
+type = "Human"
+team = "Blue"
+
+
+[[cars]]
+config_file = "../src/rival.bot.toml"
+team = "Blue"
+
+[[cars]]
+config_file = "../src/rival.bot.toml"
+team = "Orange"
+
+[[cars]]
+config_file = "../src/rival.bot.toml"
+team = "Orange"

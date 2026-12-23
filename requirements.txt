@@ -1,0 +1,6 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+rlbot==2.0.0b58
+rlbot-flatbuffers==0.19.0
+numpy==2.*
+torch==2.4.1+cpu
+rlgym-compat @ https://github.com/JPK314/rlgym-compat/archive/50b70c87b9af7bbce46f4d939d85e9117d2dc3c0.zip

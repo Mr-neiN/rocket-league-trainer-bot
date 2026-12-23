@@ -1,0 +1,15 @@
+#:schema https://rlbot.org/schemas/agent.json
+[settings]
+name = "Rival"
+agent_id = "local/rival"
+loadout_file = "../nexto/loadout.toml"
+logo_file = "../nexto/logo.png"
+run_command = "..\\venv\\Scripts\\python rival.py"
+run_command_linux = "../venv/bin/python rival.py"
+
+[details]
+description = "Nexto, held just above your level."
+source_link = "https://github.com/Rolv-Arild/Necto"
+developer = "Nexto by Rolv, Soren and the Necto contributors; level control added"
+language = "Python"
+tags = ["1v1", "teamplay"]

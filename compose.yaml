@@ -1,0 +1,10 @@
+services:
+  demo: # docker compose run --rm demo
+    build: .
+    image: adaptive-bot
+
+  tests: # docker compose run --rm tests
+    build: .
+    image: adaptive-bot
+    command: python -m pytest -q -p no:cacheprovider
+    profiles: [tests]

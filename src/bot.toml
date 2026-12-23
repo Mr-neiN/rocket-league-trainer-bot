@@ -1,0 +1,13 @@
+#:schema https://rlbot.org/schemas/agent.json
+[settings]
+name = "Nemesis"
+agent_id = "local/adaptive_bot"
+loadout_file = "loadout.toml"
+run_command = "..\\venv\\Scripts\\python bot.py"
+run_command_linux = "../venv/bin/python bot.py"
+
+[details]
+description = "Studies how you play, goes after your weak spots, and stays just above your level."
+developer = "local"
+language = "Python"
+tags = ["1v1"]

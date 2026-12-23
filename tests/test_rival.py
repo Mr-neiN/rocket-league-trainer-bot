@@ -1,0 +1,69 @@
+"""Rival in accurate physics, with a held-back Nexto standing in for the person."""
+import json
+
+import arena
+import pytest
+import rival
+from rival import Rival, handicap
+from scouting import Profile
+from strength import nexto, seat
+
+
+@pytest.fixture
+def make(tmp_path, monkeypatch):
+    monkeypatch.setattr(Rival, "folder", tmp_path)
+    monkeypatch.setattr(Rival, "coach_folder", tmp_path / "coach")
+    return lambda match, index: seat(Rival(), match, index)
+
+
+def test_handicap_scale():
+    assert handicap(1) == (8, 1.0) and handicap(0) == (24, 0.5)
+    skips = [handicap(k / 20)[0] for k in range(21)]
+    assert skips == sorted(skips, reverse=True)
+
+
+@pytest.mark.parametrize("player,low,high", [(0.35, 0.0, 0.55), (0.9, 0.65, 1.0)])
+def test_sim_finds_the_players_level(make, player, low, high):
+    m = arena.Match([0, 1], 7, humans=(0,))
+    r = make(m, 1)
+    path = []
+    m.run({0: nexto(m, 0, player), 1: r}, 1100, every=2, on_goal=lambda m: path.append(round(r.difficulty.skill, 2)))
+    half = path[len(path) // 2:]
+    settled = sum(half) / len(half)
+    print("LEVEL player", player, "score", m.score, "settled", round(settled, 2), "path", path)
+    r.retire()
+    print(r.scout.p.report())
+    assert low < settled < high
+    saved = json.loads(r.scout.p.path.read_text("utf-8"))
+    assert saved["levels"]["1v1"] == [r.difficulty.skill, sum(m.score)]
+
+
+def test_sim_two_against_two(make, tmp_path):
+    m = arena.Match([0, 0, 1, 1], 3, humans=(0,))
+    mate, a, b = (make(m, i) for i in (1, 2, 3))
+    m.run({0: nexto(m, 0, 0.6), 1: mate, 2: a, 3: b}, 200, every=2)
+    print("2v2", m.score, [x.difficulty.skill for x in (mate, a, b)])
+    # All three agree on the level, and exactly one of them keeps the file.
+    assert mate.difficulty.skill == a.difficulty.skill == b.difficulty.skill
+    assert [bool(x.scout) for x in (mate, a, b)] == [False, True, False]
+    a.retire()
+    files = list(tmp_path.glob("*.json"))
+    assert len(files) == 1 and len(list((tmp_path / "coach").glob("*.json"))) == 1
+    assert json.loads(files[0].read_text("utf-8"))["levels"]["2v2"][1] == sum(m.score)
+
+
+def test_sim_full_strength_without_a_person(make, monkeypatch):
+    m = arena.Match([0, 1], 5)
+    r = make(m, 1)
+    m.run({0: nexto(m, 0), 1: r}, 5, every=2)
+    assert (r.tick_skip, r.beta) == (8, 1.0) and r.scout is None
+
+
+def test_sim_picks_up_where_it_left_off(make, tmp_path):
+    p = Profile("player0", tmp_path)
+    p.levels["1v1"] = [0.42, 30]
+    p.save()
+    m = arena.Match([0, 1], 5, humans=(0,))
+    r = make(m, 1)
+    m.run({0: nexto(m, 0), 1: r}, 2, every=2)
+    assert (r.tick_skip, r.beta) == handicap(0.42)
