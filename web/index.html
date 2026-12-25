@@ -21,6 +21,9 @@
   button b, button span { display: block; } button:hover:not(:disabled) { border-color: var(--you); }
   button:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; }
   button:disabled { opacity: .5; cursor: not-allowed; }
+  .length { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 16px; }
+  input { font: inherit; color: inherit; width: 5em; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+  input:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; } input:invalid { border-color: var(--bad); }
   #stop { margin-top: 16px; color: var(--bad); font-weight: 600; }
   #problem { color: var(--bad); margin-top: 8px; overflow-wrap: anywhere; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -37,7 +40,9 @@
     <p id="problem" role="alert" hidden></p>
     <button id="stop" hidden>Stop the match</button>
   </section>
-  <section><h2>Start a match</h2><div id="modes"></div></section>
+  <section><h2>Start a match</h2>
+    <label class="length">Match length <input id="minutes" type="number" min="1" max="60" step="1" value="5" required> minutes</label>
+    <div id="modes"></div></section>
   <section><h2>Rival's level</h2><div id="levels" class="soft">No matches yet.</div></section>
   <section><h2>Your last matches</h2><div id="matches" class="soft">No matches yet.</div></section>
   <section><h2>Your coach</h2><pre id="coach"></pre></section>
@@ -63,6 +68,7 @@ function showProblem(text) { $("problem").textContent = text || ""; $("problem")
 function show(s) {
   const busy = ["starting", "playing", "stopping"].includes(s.state);
   [$("state").textContent, $("hint").textContent] = STATES[s.state];
+  if (s.state === "failed" && s.score) $("state").textContent = "The match was cut short";
   if (s.state === "playing" && s.score.bots === 0) $("hint").textContent = "The bot has not joined yet. If this stays, stop the match and start it again.";
   $("score").hidden = !s.score;
   if (s.score) {
@@ -70,6 +76,7 @@ function show(s) {
     $("botname").textContent = s.mode === "nemesis" ? "Nemesis" : "Rival";
     const t = Math.max(0, s.score.left);
     $("left").textContent = s.state === "playing" ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")} left` : "";
+    if (s.state === "playing" && s.score.overtime) $("left").textContent = "Overtime";
   }
   $("stop").hidden = !busy; $("stop").disabled = s.state === "stopping";
   if (modes !== s.modes.join()) {
@@ -79,7 +86,7 @@ function show(s) {
       const b = document.createElement("button"), [name, info] = NAMES[m] || [m, ""];
       const small = el("span", info); small.className = "soft";
       b.append(el("b", name), small);
-      b.onclick = () => act("start", { mode: m });
+      b.onclick = () => $("minutes").reportValidity() && act("start", { mode: m, minutes: $("minutes").valueAsNumber });
       return b;
     }));
   }
@@ -104,6 +111,8 @@ async function loadReport() {
     $("coach").textContent = r.coach.trim();
   } catch (e) { /* the status line already says what is wrong */ }
 }
+$("minutes").value = localStorage.getItem("minutes") || 5;
+$("minutes").onchange = () => $("minutes").checkValidity() && localStorage.setItem("minutes", $("minutes").value);
 $("stop").onclick = () => act("stop", {});
 async function poll() {
   try { show(await api("status")); }

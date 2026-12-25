@@ -4,6 +4,7 @@ from rlbot.flat import ControllerState, GamePacket
 from rlbot.managers import Bot
 
 from difficulty import Difficulty, Reaction, limits
+from match_clock import MatchClock
 from scouting import Profile, Scout
 from tactics import Tactician
 from world import read_world
@@ -16,6 +17,7 @@ class AdaptiveBot(Bot):
     difficulty: Difficulty | None = None
     reaction: Reaction | None = None
     saved_at_end = False
+    clock: MatchClock | None = None
 
     def pick_foe(self, packet: GamePacket) -> int | None:
         """The opponent to scout: a human if there is one, and stick with them."""
@@ -27,6 +29,9 @@ class AdaptiveBot(Bot):
     def get_output(self, packet: GamePacket) -> ControllerState:
         if not packet.balls:
             return ControllerState()
+        self.clock = self.clock or MatchClock.for_bot()
+        packet = self.clock(packet)
+        self.clock.draw(self.renderer)
         foe = self.pick_foe(packet)
         name = packet.players[foe].name if foe is not None else "nobody"
         if self.scout is None or name != self.foe_name:

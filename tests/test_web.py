@@ -15,6 +15,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 RUN = '''
 import json, sys, threading, time
 print("STATUS " + json.dumps({"you": 1, "bot": 2, "left": 100}), flush=True)
+print("STATUS " + json.dumps({"you": 1, "bot": 2, "left": 60 * int(sys.argv[2])}), flush=True) if sys.argv[2] != "5" else None
 if sys.argv[1] == "bad": sys.exit("RLBot is not installed.")
 if sys.argv[1] == "2v2": sys.exit()
 sys.stdin.read()
@@ -95,6 +96,18 @@ def test_only_starts_known_matches(pages, mode):
     assert call(pages[2] + "/api/start", {"mode": mode}, X_Rival="1")[0] == 409
 
 
+@pytest.mark.parametrize("minutes", [0, 61, 2.5, "7", None, True])
+def test_refuses_odd_lengths(pages, minutes):
+    code, text = call(pages[2] + "/api/start", {"mode": "1v1", "minutes": minutes}, X_Rival="1")
+    assert code == 409 and "1 to 60" in text
+
+
+def test_passes_the_length_on(pages):
+    url = pages[2]
+    call(url + "/api/start", {"mode": "2v2", "minutes": 7}, X_Rival="1")
+    assert wait_for(url + "/api/status", "finished")["score"]["left"] == 420
+
+
 def test_helper_needs_the_token(pages):
     _, helper, _ = pages
     assert call(helper + "/status")[0] == call(helper + "/start", {"mode": "1v1"}, X_Token="guess")[0] == 403
@@ -155,3 +168,20 @@ except KeyboardInterrupt:
     assert lines == ["42", "bot started"]
     assert p.stdout.readline().strip() == "told to stop"
     p.kill()
+
+
+def test_notices_that_the_game_was_closed():
+    import socket
+    from rlbot.managers import MatchManager
+    import run
+
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        manager = MatchManager()
+        manager.connect_and_run(wants_match_communications=False, wants_ball_predictions=False,
+                                rlbot_server_port=server.getsockname()[1], background_thread=True)
+        time.sleep(0.3)
+        assert manager.rlbot_interface._running
+        threading.Timer(0.5, server.accept()[0].close).start()
+        began = time.time()
+        assert run.wait_for(manager, lambda phase: False) is False
+        assert time.time() - began < 5

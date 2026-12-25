@@ -21,6 +21,7 @@ from rlbot.flat import BallPrediction, ControllerState, GamePacket, MatchPhase  
 import difficulty  # noqa: E402
 from coach import RECORD_DIR, Coach  # noqa: E402
 from difficulty import Difficulty  # noqa: E402
+from match_clock import MatchClock  # noqa: E402
 from nexto_bot import Nexto  # noqa: E402
 from scouting import PROFILE_DIR, Profile, Scout  # noqa: E402
 from world import clamp, read_world  # noqa: E402
@@ -40,10 +41,15 @@ class Level:
     """One profile's level for one team size, in the shape Difficulty expects."""
 
     def __init__(self, profile: Profile, mode: str):
-        self.entry = profile.levels.setdefault(mode, [START_LEVEL, 0])
+        self.profile, self.mode = profile, mode
+        self.entry = profile.levels.get(mode, [START_LEVEL, 0])
 
-    skill = property(lambda self: self.entry[0], lambda self, v: self.entry.__setitem__(0, v))
-    goals_seen = property(lambda self: self.entry[1], lambda self, v: self.entry.__setitem__(1, v))
+    def _set(self, i: int, value: float) -> None:
+        self.entry[i] = value
+        self.profile.levels[self.mode] = self.entry  # only once there is something to say
+
+    skill = property(lambda self: self.entry[0], lambda self, v: self._set(0, v))
+    goals_seen = property(lambda self: self.entry[1], lambda self, v: self._set(1, v))
 
 
 class Rival(Nexto):
@@ -56,6 +62,7 @@ class Rival(Nexto):
         self.scout: Scout | None = None
         self.coach: Coach | None = None
         self.difficulty: Difficulty | None = None
+        self.clock = MatchClock.for_bot()
         self.calls = 0
         self.reported = False
 
@@ -82,7 +89,7 @@ class Rival(Nexto):
     def _watch(self, packet: GamePacket) -> None:
         players = packet.players
         human = next((i for i, p in enumerate(players) if not p.is_bot), None)
-        setup = (human, players[human].name if human is not None else "", len(players))
+        setup = (human, players[human].name if human is not None else "", tuple(p.team for p in players))
         if setup != self.setup:
             self.setup = setup
             self._set_up(packet, human)
@@ -107,6 +114,9 @@ class Rival(Nexto):
         self.reported = ended
 
     def get_output(self, packet: GamePacket) -> ControllerState:
+        packet = self.clock(packet)
+        if self.scout:  # only one of the copies
+            self.clock.draw(self.renderer)
         self.calls += 1
         if packet.balls and (self.calls % 4 == 1 or self._is_news(packet)):
             self._watch(packet)

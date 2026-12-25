@@ -39,6 +39,15 @@ Or without the page, in the installed folder:
     .\venv\Scripts\python run.py 2v2        you and a Rival against two Rivals
     .\venv\Scripts\python run.py friend     you and a friend against two Rivals
     .\venv\Scripts\python run.py nemesis    you against Nemesis
+    .\venv\Scripts\python run.py 1v1 7      the same, but 7 minutes long
+
+### Match length
+
+Choose 1 to 60 minutes on the page. The game itself only knows 5, 10 and 20; for
+other lengths Rival keeps the time in an unlimited match and shows what is left
+below the game's own clock. Only time in play counts. When time is up the match
+ends at once, without waiting for the ball to land; if it is a draw, the next goal
+wins. The result counts for Rival's level and your coach like any other.
 
 ### The page in a container, on another machine
 

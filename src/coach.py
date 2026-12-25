@@ -259,7 +259,7 @@ class Coach:
 
     def save(self) -> None:
         """Add this match to the player's file. Safe to call twice."""
-        if self.minutes < 1:
+        if self.minutes < 0.9:  # a one-minute match counts
             return
         path = record_path(self.name, self.folder)
         matches = [m for m in load_matches(path) if m.get("id") != self.started]

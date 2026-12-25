@@ -1,4 +1,7 @@
-"""Start a match: `python run.py 1v1`, `2v2`, `friend` or `nemesis`. Ctrl+C stops it."""
+"""Start a match: `python run.py 1v1`, `2v2`, `friend` or `nemesis`. Ctrl+C stops it.
+
+Add a number for a match of that many minutes: `python run.py 1v1 7`.
+"""
 import _thread
 import json
 import os
@@ -9,11 +12,16 @@ from time import sleep
 
 import psutil
 from rlbot import flat
+from rlbot.config import load_match_config
 from rlbot.managers import MatchManager
+from rlbot.utils import gateway
 
 ROOT = Path(__file__).resolve().parent
 MATCHES = ROOT / "matches"
 sys.path.append(str(ROOT / "src"))
+from match_clock import MOST, MatchClock, set_length  # noqa: E402
+
+Phase = flat.MatchPhase
 FROM_WEB = "RIVAL_HELPER" in os.environ  # started by web/helper.py
 
 
@@ -37,8 +45,31 @@ def listen_for_stop():
 def tell_score(packet):
     scores = {t.team_index: t.score for t in packet.teams}
     now = {"you": scores.get(0, 0), "bot": scores.get(1, 0), "left": round(packet.match_info.game_time_remaining),
-           "bots": sum(p.is_bot for p in packet.players)}
+           "overtime": packet.match_info.is_overtime, "bots": sum(p.is_bot for p in packet.players)}
     print("STATUS " + json.dumps(now), flush=True)
+
+
+def wait_for(manager, reached, tell=False):
+    """True once the match gets there, False if Rocket League or RLBot goes away first."""
+    ticks = 0
+    while manager.packet is None or not reached(manager.packet.match_info.match_phase):
+        # Its is_connected stays true when the other side hangs up.
+        if not manager.rlbot_interface._running:
+            return False
+        if tell and manager.packet and ticks % 10 == 0:
+            tell_score(manager.packet)
+        ticks += 1
+        sleep(0.1)
+    return True
+
+
+def shut_down(manager):
+    try:
+        manager.shut_down()
+    except (OSError, AssertionError):  # it cannot be asked any more
+        server, _ = gateway.find_server_process("RLBotServer.exe")
+        if server:
+            server.terminate()
 
 
 def close_leftover_bots():
@@ -58,28 +89,30 @@ if __name__ == "__main__":
     match = MATCHES / f"{choice}.toml"
     if not match.exists():
         sys.exit("Choose one of: " + ", ".join(sorted(f.stem for f in MATCHES.glob("*.toml"))))
+    length = sys.argv[2] if len(sys.argv) > 2 else "5"
+    if not length.isdecimal() or not 1 <= int(length) <= MOST:
+        sys.exit(f"The match length must be a whole number of minutes from 1 to {MOST}.")
     if FROM_WEB:
         listen_for_stop()
     finished = lost = False
     close_leftover_bots()
     manager = MatchManager()
+    config = load_match_config(match)
+    clock = MatchClock(set_length(config, int(length)))
+    manager.rlbot_interface.packet_handlers[:] = [lambda packet: setattr(manager, "packet", clock(packet))]
     try:
         manager.ensure_server_started()
     except FileNotFoundError:
         sys.exit("RLBot is not installed. Get it from https://rlbot.org, then try again.")
     try:
         # It would start a second server: the first is not visible to it yet, and the two clash.
-        manager.start_match(match, ensure_server_started=False)
-        sleep(5)
-        ticks = 0
-        while manager.packet is None or manager.packet.match_info.match_phase != flat.MatchPhase.Ended:
-            if FROM_WEB and manager.packet and ticks % 10 == 0:
-                tell_score(manager.packet)
-            ticks += 1
-            if not manager.rlbot_interface.is_connected:
-                lost = True
-                break
-            sleep(0.1)
+        manager.start_match(config, wait_for_start=False, ensure_server_started=False)
+        sleep(1)
+        # The packets may still be about the match before this one.
+        lost = not wait_for(manager, lambda phase: phase not in (Phase.Inactive, Phase.Ended))
+        if not lost:
+            sleep(5)
+            lost = not wait_for(manager, lambda phase: phase == Phase.Ended, tell=FROM_WEB)
         if FROM_WEB and not lost:
             tell_score(manager.packet)
         finished = not lost
@@ -87,10 +120,10 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
-        manager.shut_down()
+        shut_down(manager)
         close_leftover_bots()
     if lost:
-        sys.exit("The connection to Rocket League was lost. Start the match again.")
+        sys.exit("Rocket League was closed, or the connection to it was lost.")
     if finished and choice != "nemesis" and not FROM_WEB:  # only Rival keeps the games even enough to judge
         from coach import full_report
 

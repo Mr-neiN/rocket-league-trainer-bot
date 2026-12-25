@@ -91,3 +91,34 @@ def test_sim_a_friend_joins_during_the_match(make, tmp_path):
     a.retire()
     assert len(list((tmp_path / "coach").glob("*.json"))) == 1
     assert list(Profile("player2", tmp_path).levels) == ["2v2"]
+
+
+def test_sim_a_match_with_its_own_length(make, tmp_path, monkeypatch):
+    monkeypatch.setenv("RIVAL_MINUTES", "1")
+    m = arena.Match([0, 1], 7, humans=(0,))
+    r, results = make(m, 1), []
+    monkeypatch.setattr(rival.Difficulty, "_nudge", lambda self, step, target, won: results.append((step, won)))
+    bots = {0: nexto(m, 0, 0.6), 1: r}
+    for _ in range(60):
+        m.run(bots, 5, every=2)
+        if r.clock.final:
+            break
+    m.run(bots, 2, every=2)
+    score = [t.score for t in r.clock.final]
+    print("TIMED", score, "at", round(m.now), "s, overtime", r.clock.overtime)
+    assert score[0] != score[1] and r.clock.left == 0
+    assert results[-1] == (rival.difficulty.WIN_STEP, score[1] > score[0]) and len(results) == sum(score) + 1
+    saved = json.loads(next((tmp_path / "coach").glob("*.json")).read_text("utf-8"))["matches"]
+    assert len(saved) == 1 and saved[0]["goals"] == score
+
+
+def test_sim_the_person_changes_sides(make):
+    """The game puts them on either side at first, and RLBot then on the right one."""
+    m = arena.Match([1, 0, 1, 0], 4, humans=(3,))
+    bots = {i: make(m, i) for i in range(3)}
+    m.teams[3] = 1
+    m.run(bots, 0.5, every=2)
+    m.teams[3] = 0
+    m.run(bots, 0.5, every=2)
+    assert [bool(b.scout) for b in bots.values()] == [True, False, False]
+    assert bots[0].coach.mode == "2v2" and bots[0].scout.p.levels == {}

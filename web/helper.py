@@ -41,11 +41,13 @@ class Matches:
     def running(self) -> bool:
         return self.process is not None and self.process.poll() is None
 
-    def start(self, mode: str) -> str | None:
+    def start(self, mode: str, minutes: int = 5) -> str | None:
         """Returns what is wrong, if anything."""
         with self.lock:
             if mode not in self.modes():
                 return "There is no such match."
+            if type(minutes) is not int or not 1 <= minutes <= 60:
+                return "The match length must be a whole number of minutes from 1 to 60."
             if self.running():
                 return "A match is already running. Stop it first."
             self.mode, self.score, self.stopping = mode, None, False
@@ -53,7 +55,7 @@ class Matches:
             # python.exe rather than pythonw.exe, so its output can be read; no window either way.
             python = Path(sys.executable).with_name("python.exe" if os.name == "nt" else Path(sys.executable).name)
             self.process = subprocess.Popen(
-                [str(python), "run.py", mode], cwd=self.root,
+                [str(python), "run.py", mode, str(minutes)], cwd=self.root,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace",
                 env={**os.environ, "RIVAL_HELPER": "1", "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"},
@@ -105,7 +107,7 @@ class Matches:
             "levels": [
                 {"name": p.get("name", "?"), "mode": mode, "level": level[0]}
                 for p in map(_load, sorted((folder / "rival").glob("*.json")))
-                for mode, level in p.get("levels", {}).items()
+                for mode, level in p.get("levels", {}).items() if level[1]  # goals seen
             ],
             "matches": [
                 {"when": m["when"], "mode": m["mode"], "you": m["goals"][0], "bot": m["goals"][1]}
@@ -156,8 +158,9 @@ def handler(matches: Matches, token: str):
                 body = json.loads(sent or b"{}")
             except ValueError:
                 body = {}
+            body = body if isinstance(body, dict) else {}
             if self.path == "/start":
-                problem = matches.start(str(body.get("mode") if isinstance(body, dict) else ""))
+                problem = matches.start(str(body.get("mode")), body.get("minutes", 5))
                 self.answer(409 if problem else 200, {"error": problem} if problem else matches.status())
             elif self.path == "/stop":
                 matches.stop()
