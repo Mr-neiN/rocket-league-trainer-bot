@@ -301,7 +301,8 @@ class Scout:
 
 
 if __name__ == "__main__":
-    files = sorted(PROFILE_DIR.rglob("*.json"))
+    # The coach keeps its own kind of file next to these: leave it alone.
+    files = sorted([*PROFILE_DIR.glob("*.json"), *(PROFILE_DIR / "rival").glob("*.json")])
     if not files:
         print("No opponents scouted yet. Play a match first.")
     for f in files:

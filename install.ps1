@@ -20,8 +20,12 @@ function Find-Launcher {
             if (Test-Path "$l\steamapps\appmanifest_252950.acf") { return 'Steam' }
         }
     }
-    $epic = "$env:ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item"
-    if (Select-String -Path $epic -Pattern '"DisplayName":\s*"Rocket League' -Quiet -ErrorAction SilentlyContinue) { return 'Epic' }
+    # Epic may be installed for one user or for everyone; both list the game here.
+    $lists = 'HKCU:\Software', 'HKLM:\Software', 'HKLM:\Software\WOW6432Node' |
+        ForEach-Object { "$_\Microsoft\Windows\CurrentVersion\Uninstall\*" }
+    $game = Get-ItemProperty $lists -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -like 'Rocket League*' -and $_.UninstallString -like '*com.epicgames*' }
+    if ($game) { return 'Epic' }
     return ''
 }
 

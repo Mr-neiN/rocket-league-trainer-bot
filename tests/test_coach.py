@@ -1,6 +1,11 @@
 """The coach: does it count correctly, and does it name the right weakness?"""
 import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
+import coach as c
 import pytest
 from coach import CAUSES, METRICS, SURE, Coach, gaps, load_matches, record_path, report
 from rlbot.flat import ControllerState, MatchPhase
@@ -145,6 +150,15 @@ def test_broken_file_is_kept_and_replaced(tmp_path):
     path.write_text("{oops", "utf-8")
     assert load_matches(path) == []
     assert path.with_suffix(".broken").read_text("utf-8") == "{oops"
+
+
+def test_scouting_report_leaves_the_coach_file_alone(tmp_path):
+    shutil.copytree(Path(c.__file__).parent, tmp_path / "src")
+    record = record_path("Me", tmp_path / "profiles" / "coach")
+    record.parent.mkdir(parents=True)
+    record.write_text('{"name": "Me", "matches": []}', "utf-8")
+    subprocess.run([sys.executable, str(tmp_path / "src" / "scouting.py")], check=True)
+    assert record.read_text("utf-8") == '{"name": "Me", "matches": []}'
 
 
 # --- whole matches: a strong player given one known weakness ----------------
