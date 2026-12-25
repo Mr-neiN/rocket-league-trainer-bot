@@ -62,11 +62,16 @@ class Matches:
             threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
 
     def _read(self, process: subprocess.Popen) -> None:
+        # Everything RLBot and the bots say, for when something goes wrong.
+        log = open(self.root / "last-match.log", "w", encoding="utf-8")
         for line in process.stdout:
+            log.write(line)
+            log.flush()
             if line.startswith("STATUS "):
                 self.score = json.loads(line[7:])
             elif line.strip():
                 self.lines.append(line.rstrip())
+        log.close()
 
     def stop(self) -> None:
         with self.lock:

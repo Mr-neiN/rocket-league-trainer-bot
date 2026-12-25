@@ -5,3 +5,4 @@ profiles
 .pytest_cache
 .env
 RLBotServer.exe*
+last-match.log

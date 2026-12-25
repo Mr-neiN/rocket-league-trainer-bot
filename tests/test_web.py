@@ -1,6 +1,8 @@
 """The web page's helper and container server, with a stand-in for run.py."""
 import importlib.util
 import json
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -125,3 +127,31 @@ def test_report(pages, tmp_path):
     c.save()
     r = json.loads(call(pages[2] + "/api/report")[1])
     assert r["matches"][0]["you"] == 3 and r["matches"][0]["bot"] == 4 and "COACH'S REPORT FOR Me" in r["coach"]
+
+
+def test_bots_can_start_while_run_py_listens_for_stop():
+    """The bots are started below run.py, and must not get stuck on its input."""
+    code = """
+import subprocess, sys, time
+import run
+run.listen_for_stop()
+time.sleep(0.5)
+try:
+    subprocess.run(f'"{sys.executable}" -c "print(42)"', shell=True, timeout=8)
+    print("bot started", flush=True)
+except subprocess.TimeoutExpired:
+    print("bot stuck", flush=True)
+try:
+    time.sleep(20)
+except KeyboardInterrupt:
+    print("told to stop", flush=True)
+"""
+    p = subprocess.Popen([sys.executable, "-c", code], cwd=WEB.parent, text=True, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    lines = [p.stdout.readline().strip()]
+    if lines[0] == "42":
+        lines.append(p.stdout.readline().strip())
+    p.stdin.close()
+    assert lines == ["42", "bot started"]
+    assert p.stdout.readline().strip() == "told to stop"
+    p.kill()

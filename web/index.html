@@ -63,6 +63,7 @@ function showProblem(text) { $("problem").textContent = text || ""; $("problem")
 function show(s) {
   const busy = ["starting", "playing", "stopping"].includes(s.state);
   [$("state").textContent, $("hint").textContent] = STATES[s.state];
+  if (s.state === "playing" && s.score.bots === 0) $("hint").textContent = "The bot has not joined yet. If this stays, stop the match and start it again.";
   $("score").hidden = !s.score;
   if (s.score) {
     $("you").textContent = s.score.you; $("bot").textContent = s.score.bot;
