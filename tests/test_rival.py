@@ -5,6 +5,7 @@ import arena
 import pytest
 import rival
 from rival import Rival, handicap
+from rlbot.flat import GamePacket
 from scouting import Profile
 from strength import nexto, seat
 
@@ -67,3 +68,26 @@ def test_sim_picks_up_where_it_left_off(make, tmp_path):
     r = make(m, 1)
     m.run({0: nexto(m, 0), 1: r}, 2, every=2)
     assert (r.tick_skip, r.beta) == handicap(0.42)
+
+
+def test_sim_a_friend_joins_during_the_match(make, tmp_path):
+    m = arena.Match([1, 1, 0, 0], 4, humans=(2, 3))
+    a, b = make(m, 0), make(m, 1)
+    everyone, joined = m.packet, []
+
+    def packet():
+        p = everyone()
+        if joined:
+            return p
+        return GamePacket(p.players[:3], p.boost_pads, p.balls, p.match_info, p.teams)
+
+    m.packet = packet
+    m.run({0: a, 1: b, 2: nexto(m, 2, 0.6)}, 39, every=2)
+    assert a.coach.name == "player2" and b.coach is None
+    joined.append(True)
+    m.run({0: a, 1: b, 2: nexto(m, 2, 0.6), 3: nexto(m, 3, 0.6)}, 100, every=2)
+    assert a.coach.name == "player2" and a.coach.mode == "2v2" and a.coach.minutes > 1
+    assert a.difficulty.skill == b.difficulty.skill
+    a.retire()
+    assert len(list((tmp_path / "coach").glob("*.json"))) == 1
+    assert list(Profile("player2", tmp_path).levels) == ["2v2"]

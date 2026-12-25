@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rival</title>
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#f3f5f8, #11151c); --card: light-dark(#fff, #1a202a);
+    --text: light-dark(#18202c, #e8ecf2); --soft: light-dark(#5a6575, #9aa6b6); --line: light-dark(#dbe1e9, #2c3543);
+    --you: light-dark(#1b62c9, #6aa7ff); --bot: light-dark(#b9500b, #ff9d52); --bad: light-dark(#b3261e, #ff8a80); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 1.6rem; } h2 { margin: 0 0 12px; font-size: 1.05rem; }
+  p { margin: 0; } .soft { color: var(--soft); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0; }
+  #score { display: flex; gap: 16px; align-items: baseline; font-variant-numeric: tabular-nums; margin-top: 8px; }
+  #score b { font-size: 3rem; line-height: 1.1; } .you { color: var(--you); } .bot { color: var(--bot); }
+  #modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  button { font: inherit; color: inherit; text-align: left; padding: 14px 16px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); }
+  button b, button span { display: block; } button:hover:not(:disabled) { border-color: var(--you); }
+  button:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #stop { margin-top: 16px; color: var(--bad); font-weight: 600; }
+  #problem { color: var(--bad); margin-top: 8px; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); } th { border: 0; color: var(--soft); font-weight: 500; }
+  pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.55 ui-monospace, Consolas, monospace; }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <h1>Rival</h1>
+  <section aria-live="polite">
+    <h2 id="state">Connecting …</h2>
+    <p id="hint" class="soft"></p>
+    <div id="score" hidden><span class="you">You <b id="you">0</b></span><span class="bot"><b id="bot">0</b> <span id="botname">Rival</span></span><span id="left" class="soft"></span></div>
+    <p id="problem" role="alert" hidden></p>
+    <button id="stop" hidden>Stop the match</button>
+  </section>
+  <section><h2>Start a match</h2><div id="modes"></div></section>
+  <section><h2>Rival's level</h2><div id="levels" class="soft">No matches yet.</div></section>
+  <section><h2>Your last matches</h2><div id="matches" class="soft">No matches yet.</div></section>
+  <section><h2>Your coach</h2><pre id="coach"></pre></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = { "1v1": ["1v1", "You against Rival"], "2v2": ["2v2", "You and a Rival against two Rivals"],
+  friend: ["With a friend", "Split-screen, against two Rivals"], nemesis: ["Nemesis", "The weaker bot, not coached"] };
+const STATES = { idle: ["Ready", "Turn Easy Anti-Cheat off in Epic or Steam before you start."],
+  starting: ["Starting Rocket League …", "This can take a minute or two."], playing: ["Match running", "Switch to Rocket League."],
+  stopping: ["Stopping …", ""], stopped: ["Match stopped", ""], finished: ["Match finished", ""], failed: ["The match did not start", ""] };
+const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+let modes = "", last = "", problem = "";
+
+async function api(path, body) {
+  const r = await fetch("/api/" + path, body && { method: "POST", headers: { "X-Rival": "1" }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw Error(data.error || "Something went wrong.");
+  return data;
+}
+function showProblem(text) { $("problem").textContent = text || ""; $("problem").hidden = !text; }
+
+function show(s) {
+  const busy = ["starting", "playing", "stopping"].includes(s.state);
+  [$("state").textContent, $("hint").textContent] = STATES[s.state];
+  $("score").hidden = !s.score;
+  if (s.score) {
+    $("you").textContent = s.score.you; $("bot").textContent = s.score.bot;
+    $("botname").textContent = s.mode === "nemesis" ? "Nemesis" : "Rival";
+    const t = Math.max(0, s.score.left);
+    $("left").textContent = s.state === "playing" ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")} left` : "";
+  }
+  $("stop").hidden = !busy; $("stop").disabled = s.state === "stopping";
+  if (modes !== s.modes.join()) {
+    modes = s.modes.join();
+    const order = Object.keys(NAMES);
+    $("modes").replaceChildren(...s.modes.sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(m => {
+      const b = document.createElement("button"), [name, info] = NAMES[m] || [m, ""];
+      const small = el("span", info); small.className = "soft";
+      b.append(el("b", name), small);
+      b.onclick = () => act("start", { mode: m });
+      return b;
+    }));
+  }
+  for (const b of $("modes").children) b.disabled = busy;
+  showProblem(s.problem || problem);
+  if (last !== s.state && !busy) loadReport();
+  last = s.state;
+}
+async function act(path, body) {
+  problem = "";
+  try { show(await api(path, body)); } catch (e) { problem = e.message; showProblem(problem); }
+}
+async function loadReport() {
+  try {
+    const r = await api("report");
+    if (r.levels.length) $("levels").replaceChildren(...r.levels.map(l => el("p", `${l.mode}: ${Math.round(l.level * 100)}% of full strength (${l.name})`)));
+    if (r.matches.length) {
+      const t = document.createElement("table"), row = (tag, cells) => { const tr = document.createElement("tr"); tr.append(...cells.map(c => el(tag, c))); return tr; };
+      t.append(row("th", ["When", "Mode", "You", "Rival"]), ...r.matches.reverse().map(m => row("td", [m.when, m.mode, m.you, m.bot])));
+      $("matches").replaceChildren(t);
+    }
+    $("coach").textContent = r.coach.trim();
+  } catch (e) { /* the status line already says what is wrong */ }
+}
+$("stop").onclick = () => act("stop", {});
+async function poll() {
+  try { show(await api("status")); }
+  catch (e) {
+    $("state").textContent = "No connection"; $("hint").textContent = ""; $("score").hidden = $("stop").hidden = true;
+    for (const b of $("modes").children) b.disabled = true;
+    last = ""; showProblem(e instanceof TypeError ? "The web page's container is not answering. Is Docker running?" : e.message);
+  }
+  setTimeout(poll, 2000);
+}
+poll();
+</script>
+</html>

@@ -11,29 +11,63 @@ Built on [RLBot v5](https://rlbot.org). For offline matches only.
 
 ## Install (on the Windows PC you play on)
 
-1. Install Rocket League, and RLBot from <https://rlbot.org>.
+1. Install Rocket League.
 2. Download this project (green **Code** button, **Download ZIP**), unpack it, and
    double-click **`install.cmd`**.
 3. Turn Easy Anti-Cheat off for Rocket League. Online play needs it back on.
 4. In the game's video settings, turn vsync off and cap the frame rate at 120 or
    240. Nexto was trained at 120 and plays worse at uneven rates.
 
-The installer puts everything in `C:\Users\you\adaptive-bot`, installs
-[uv](https://docs.astral.sh/uv) with winget if it is missing (uv brings the right
-Python), detects Epic or Steam, and adds desktop shortcuts for 1v1, 2v2 and the
-coach. It downloads about 200 MB and takes 1.2 GB of disk. Run a newer version's
-`install.cmd` to update; what the bots learned about you is kept.
+The installer puts everything in `C:\Users\you\adaptive-bot` and gets what is
+missing: [uv](https://docs.astral.sh/uv) (which brings Python), the bots' packages
+and [RLBot](https://github.com/RLBot/core). It detects Epic or Steam and adds a
+**Rival** shortcut to your desktop. It downloads about 200 MB and takes 1.2 GB of
+disk. Run a newer version's `install.cmd` to update; your progress is kept.
 
 To choose for yourself: `install.cmd -Folder D:\bots\rival -Launcher Steam`.
-To set up a copy where it is, without shortcuts, run `setup.ps1` instead.
+To set up a copy where it is, without RLBot or a shortcut, run `setup.ps1` instead.
 
 ## Play
 
-Use the desktop shortcuts, or in the installed folder:
+Open **Rival** on your desktop. It shows a page at <http://localhost:8080> where
+you start and stop matches and see the score, Rival's level and your coach report.
+Only this PC can open it. It keeps running unseen until you sign out of Windows.
+
+Or without the page, in the installed folder:
 
     .\venv\Scripts\python run.py 1v1        you against Rival
     .\venv\Scripts\python run.py 2v2        you and a Rival against two Rivals
+    .\venv\Scripts\python run.py friend     you and a friend against two Rivals
     .\venv\Scripts\python run.py nemesis    you against Nemesis
+
+### The page in a container, on another machine
+
+The page can also run in Docker, for example on a home server. Rocket League still
+runs on the gaming PC, which has to be on, with **Rival** opened once.
+
+1. On the gaming PC, open **Rival** once: it writes `HELPER_TOKEN` to `.env` in the
+   installed folder. Add `HELPER_BIND=` with this PC's address in your private
+   network, restart Rival (sign out and in), and allow port 8765 in the Windows
+   firewall for that network only.
+2. On the server, put this next to `compose.web.yaml` in a file called `.env`:
+
+       HELPER_TOKEN=the same token
+       HELPER_URL=http://the-gaming-pc:8765
+       WEB_BIND=0.0.0.0
+       WEB_PASSWORD=a password of your own
+
+3. `docker compose -f compose.web.yaml up -d`, then open port 8080 on the server.
+   Any user name works with that password.
+
+There is no encryption, so keep both ports inside your home network or a private one
+such as Tailscale. Never forward them to the internet.
+
+### With a friend
+
+Your friend plays in split-screen on your PC: start the friend match, then they
+press Start on a second controller and join Blue. Online, they can do the same
+through [Parsec](https://parsec.app), which streams your screen to them. The coach
+only watches you, but your 2v2 level moves with the results you get together.
 
 ## How Rival finds your level
 
@@ -53,7 +87,8 @@ weak spots the way Nemesis does.
 ## Your coach
 
 Rival also records how you play and tells you what to work on first. The report
-appears after each match you finish against it. To see it at any time:
+is on the Rival page, and appears after each match you start from the command line.
+To print it at any time:
 
     .\venv\Scripts\python src\coach.py          what to learn next
     .\venv\Scripts\python src\coach.py --all    every measurement too

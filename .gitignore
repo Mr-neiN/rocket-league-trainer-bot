@@ -2,3 +2,5 @@ venv/
 profiles/
 __pycache__/
 .pytest_cache/
+.env
+RLBotServer.exe*
