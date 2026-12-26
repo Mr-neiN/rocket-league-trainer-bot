@@ -189,10 +189,12 @@ class Match:
                     jump=o.jump, boost=o.boost, handbrake=o.handbrake))
             self.arena.step(every)
             self.tick += every
-            y = self.arena.ball.get_state().pos.y
+            ball = self.arena.ball.get_state().pos
+            y = ball.y
             self.waited += every
-            if abs(y) > Y + 95 and abs(self.arena.ball.get_state().pos.x) > GOAL_X + 20:
-                self.kickoff()  # squeezed out through a seam in the walls
+            in_goal = abs(ball.x) <= GOAL_X + 20
+            if not in_goal and (abs(y) > Y + 95 or abs(ball.x) + abs(y) > CORNER):
+                self.kickoff()  # squeezed out through the walls, where nobody can reach it
             elif abs(y) > Y + 95:
                 self.score[0 if y > 0 else 1] += 1
                 self.phase = flat.MatchPhase.GoalScored

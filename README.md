@@ -12,8 +12,9 @@ Built on [RLBot v5](https://rlbot.org). For offline matches only.
 ## Install (on the Windows PC you play on)
 
 1. Install Rocket League.
-2. Download this project (green **Code** button, **Download ZIP**), unpack it, and
-   double-click **`install.cmd`**.
+2. Download **Source code (zip)** from the
+   [latest release](https://github.com/Mr-neiN/rocket-league-trainer-bot/releases/latest),
+   unpack it, and double-click **`install.cmd`**.
 3. Turn Easy Anti-Cheat off for Rocket League. Online play needs it back on.
 4. In the game's video settings, turn vsync off and cap the frame rate at 120 or
    240. Nexto was trained at 120 and plays worse at uneven rates.

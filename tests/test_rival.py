@@ -17,6 +17,17 @@ def make(tmp_path, monkeypatch):
     return lambda match, index: seat(Rival(), match, index)
 
 
+@pytest.mark.parametrize("sx,sy", [(1, 1), (1, -1), (-1, 1), (-1, -1)])
+def test_ball_squeezed_through_a_corner_restarts_play(sx, sy):
+    m = arena.Match([0, 1])
+    s = m.arena.ball.get_state()
+    s.pos = arena.rs.Vec(3950 * sx, 4950 * sy, 300)
+    m.arena.ball.set_state(s)
+    m.run({}, 0.1)
+    ball = m.arena.ball.get_state().pos
+    assert (round(ball.x), round(ball.y)) == (0, 0) and m.score == [0, 0]
+
+
 def test_handicap_scale():
     assert handicap(1) == (8, 1.0) and handicap(0) == (24, 0.5)
     skips = [handicap(k / 20)[0] for k in range(21)]
