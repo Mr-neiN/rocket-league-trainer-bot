@@ -23,7 +23,24 @@ The installer puts everything in `C:\Users\you\adaptive-bot` and gets what is
 missing: [uv](https://docs.astral.sh/uv) (which brings Python), the bots' packages
 and [RLBot](https://github.com/RLBot/core). It detects Epic or Steam and adds a
 **Rival** shortcut to your desktop. It downloads about 200 MB and takes 1.2 GB of
-disk. Run a newer version's `install.cmd` to update; your progress is kept.
+disk. Your progress is kept when you install a newer version.
+
+### Updates
+
+Rival updates itself: while its page is running, it looks for a newer
+[release](https://github.com/Mr-neiN/rocket-league-trainer-bot/releases) when it
+starts and every six hours, and installs it once Rocket League is closed. It takes
+well under a minute unless new packages are needed. The version is at the bottom of
+the page, and `last-update.log` in the installed folder says how the last update
+went. A release that fails is tried again after a day.
+
+An update replaces the bots' files, including changes you made to them or to the
+matches. To update by hand instead, add `AUTO_UPDATE=0` to `.env` in the installed
+folder, restart Rival (sign out and in), and run a newer version's `install.cmd`.
+Version 1.0.0 cannot update itself, so install a newer one by hand once.
+
+To publish an update, change `VERSION`, push, and make a release whose tag is that
+version, such as `v1.2.0`. Only a release with a higher number is installed.
 
 To choose for yourself: `install.cmd -Folder D:\bots\rival -Launcher Steam`.
 To set up a copy where it is, without RLBot or a shortcut, run `setup.ps1` instead.

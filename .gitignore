@@ -5,3 +5,4 @@ __pycache__/
 .env
 RLBotServer.exe*
 last-match.log
+last-update.log

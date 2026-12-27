@@ -3,7 +3,8 @@
 param(
     [string]$Folder = "$env:USERPROFILE\adaptive-bot",
     [string]$ShortcutFolder = [Environment]::GetFolderPath('Desktop'),
-    [ValidateSet('', 'Epic', 'Steam')][string]$Launcher = ''
+    [ValidateSet('', 'Epic', 'Steam')][string]$Launcher = '',
+    [switch]$Update  # Rival updating itself: leaves the shortcut and unchanged packages alone
 )
 $ErrorActionPreference = 'Stop'
 
@@ -90,7 +91,7 @@ try {
 
     Write-Host "1/5  Copying to $Folder"
     if ($PSScriptRoot -ne $Folder) {
-        robocopy $PSScriptRoot $Folder /E /XD venv profiles .git __pycache__ .pytest_cache /XF .env /NFL /NDL /NJH /NJS /NP | Out-Null
+        robocopy $PSScriptRoot $Folder /E /XD venv profiles .git __pycache__ .pytest_cache /XF .env VERSION /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw 'Copying the files failed. Close the bots if they are running, then try again.' }
     }
 
@@ -107,8 +108,19 @@ try {
     }
 
     Write-Host '3/5  Installing the bots (about 200 MB to download, 1.2 GB on disk)'
-    powershell -NoProfile -ExecutionPolicy Bypass -File "$Folder\setup.ps1"
-    if ($LASTEXITCODE) { throw 'Setting up the bots failed; the reason is shown above.' }
+    $needed = (Get-FileHash "$Folder\requirements.txt").Hash
+    $have = Get-Content "$Folder\venv\installed.txt" -ErrorAction SilentlyContinue
+    if ($Update -and $have -eq $needed) {
+        Write-Host '     Nothing new needed'
+    } else {
+        if ($Update) {  # into what is there: if this fails, for example offline, the old packages still work
+            uv pip install --python "$Folder\venv\Scripts\python.exe" --index-strategy unsafe-best-match -r "$Folder\requirements.txt"
+        } else {
+            powershell -NoProfile -ExecutionPolicy Bypass -File "$Folder\setup.ps1"
+        }
+        if ($LASTEXITCODE) { throw 'Setting up the bots failed; the reason is shown above.' }
+        Set-Content "$Folder\venv\installed.txt" $needed
+    }
 
     Write-Host '4/5  Getting RLBot, which connects the bots to the game (6 MB)'
     Install-RLBot
@@ -125,7 +137,9 @@ try {
     } else {
         Write-Host '     Rocket League was not found, so matches will use Epic. On Steam, run: install.cmd -Launcher Steam'
     }
-    Add-Shortcut
+    if (-not $Update) { Add-Shortcut }
+    # Last, so that an update that failed half way is tried again.
+    if ($PSScriptRoot -ne $Folder) { Copy-Item "$PSScriptRoot\VERSION" "$Folder\VERSION" -Force }
 
     Write-Host "`nInstalled. Before your first match:" -ForegroundColor Green
     Write-Host '  - Turn Easy Anti-Cheat off for Rocket League (and back on to play online)'

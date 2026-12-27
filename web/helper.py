@@ -33,6 +33,7 @@ class Matches:
         self.lock = threading.Lock()
         self.process: subprocess.Popen | None = None
         self.mode, self.score, self.stopping = "", None, False
+        self.updating = False
         self.lines: deque[str] = deque(maxlen=200)
 
     def modes(self) -> list[str]:
@@ -50,6 +51,8 @@ class Matches:
                 return "The match length must be a whole number of minutes from 1 to 60."
             if self.running():
                 return "A match is already running. Stop it first."
+            if self.updating:
+                return "Rival is updating itself. Try again in a minute."
             self.mode, self.score, self.stopping = mode, None, False
             self.lines.clear()
             # python.exe rather than pythonw.exe, so its output can be read; no window either way.
@@ -62,6 +65,14 @@ class Matches:
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
+
+    def claim(self):
+        """For an update: no match can start until what this returns is called. None if one is running."""
+        with self.lock:
+            if self.running():
+                return None
+            self.updating = True
+        return lambda: setattr(self, "updating", False)
 
     def _read(self, process: subprocess.Popen) -> None:
         # Everything RLBot and the bots say, for when something goes wrong.
@@ -93,6 +104,8 @@ class Matches:
         state, problem = "idle", None
         if self.running():
             state = "stopping" if self.stopping else "playing" if self.score else "starting"
+        elif self.updating:
+            state = "updating"
         elif self.process is not None:
             state = "stopped" if self.stopping else "finished"
             if self.process.returncode and not self.stopping:
@@ -102,6 +115,7 @@ class Matches:
     def report(self) -> dict:
         from coach import full_report
         from drill import load
+        from update import installed
 
         folder = self.root / "profiles"
         return {
@@ -116,6 +130,7 @@ class Matches:
             ][-20:],
             "drills": [r for f in sorted((folder / "drills").glob("*.json")) for r in load(f)][-10:],
             "coach": full_report(folder / "coach", everything=True),
+            "version": installed(self.root),
         }
 
 
@@ -209,7 +224,8 @@ if __name__ == "__main__":
     env = settings(ROOT)
     try:
         # Only this PC (Docker Desktop included) unless HELPER_BIND says otherwise.
-        helper = Server((env.get("HELPER_BIND") or "127.0.0.1", PORT), handler(Matches(ROOT), env["HELPER_TOKEN"]))
+        matches = Matches(ROOT)
+        helper = Server((env.get("HELPER_BIND") or "127.0.0.1", PORT), handler(matches, env["HELPER_TOKEN"]))
     except OSError:
         helper = None  # already running
     if helper and "--no-page" not in sys.argv:
@@ -217,4 +233,8 @@ if __name__ == "__main__":
     if "--open" in sys.argv:
         webbrowser.open(f"http://localhost:{PAGE_PORT}")
     if helper:
+        if env.get("AUTO_UPDATE") != "0":
+            from update import keep_up_to_date
+
+            threading.Thread(target=keep_up_to_date, args=(ROOT, matches.claim), daemon=True).start()
         helper.serve_forever()

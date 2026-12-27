@@ -194,3 +194,13 @@ def test_notices_that_the_game_was_closed():
         began = time.time()
         assert run.wait_for(manager, lambda phase: False) is False
         assert time.time() - began < 5
+
+
+def test_no_match_starts_during_an_update(pages, tmp_path):
+    matches = module("helper").Matches(tmp_path)
+    let_go = matches.claim()
+    assert "updating" in matches.start("1v1") and matches.status()["state"] == "updating"
+    let_go()
+    assert matches.start("1v1") is None and matches.claim() is None
+    matches.stop()
+    matches.process.wait(20)

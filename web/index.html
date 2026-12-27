@@ -47,6 +47,7 @@
   <section><h2>Rival's level</h2><div id="levels" class="soft">No matches yet.</div></section>
   <section><h2>Your last matches</h2><div id="matches" class="soft">No matches yet.</div></section>
   <section><h2>Your coach</h2><pre id="coach"></pre></section>
+  <p id="version" class="soft"></p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -55,6 +56,7 @@ const NAMES = { "1v1": ["1v1", "You against Rival"], "2v2": ["2v2", "You and a R
   drill: ["Drill: get back in time", "10 tries of up to 12 seconds, about 3 minutes"] };
 const STATES = { idle: ["Ready", "Turn Easy Anti-Cheat off in Epic or Steam before you start."],
   starting: ["Starting Rocket League …", "This can take a minute or two."], playing: ["Match running", "Switch to Rocket League."],
+  updating: ["Updating Rival …", "This takes a minute. The page comes back by itself."],
   stopping: ["Stopping …", ""], stopped: ["Match stopped", ""], finished: ["Match finished", ""], failed: ["The match did not start", ""] };
 const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 let modes = "", last = "", problem = "";
@@ -124,6 +126,7 @@ async function loadReport() {
     if (r.drills?.length) $("drills").replaceChildren(table(["When", "Saved", "Back after, on average"],
       r.drills.reverse().map(d => [d.when, `${d.saved} of ${d.of}`, d.back === null ? "never" : `${d.back.toFixed(1)} s`])));
     $("coach").textContent = r.coach.trim();
+    $("version").textContent = r.version ? `Version ${r.version}` : "";
   } catch (e) { /* the status line already says what is wrong */ }
 }
 $("minutes").value = localStorage.getItem("minutes") || 5;
