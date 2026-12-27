@@ -63,6 +63,7 @@ class Rival(Nexto):
         self.coach: Coach | None = None
         self.difficulty: Difficulty | None = None
         self.clock = MatchClock.for_bot()
+        self.drill = float(os.environ.get("RIVAL_DRILL") or 0)  # the level to play a drill at
         self.calls = 0
         self.reported = False
 
@@ -118,9 +119,11 @@ class Rival(Nexto):
         if self.scout:  # only one of the copies
             self.clock.draw(self.renderer)
         self.calls += 1
-        if packet.balls and (self.calls % 4 == 1 or self._is_news(packet)):
+        if self.drill:
+            pass  # a drill is no fair match: learn nothing from it
+        elif packet.balls and (self.calls % 4 == 1 or self._is_news(packet)):
             self._watch(packet)
-        level = self.difficulty.skill if self.difficulty else difficulty.FIXED_SKILL or 1.0
+        level = self.drill or (self.difficulty.skill if self.difficulty else difficulty.FIXED_SKILL or 1.0)
         self.tick_skip, self.beta = handicap(level)
         # Its scripted speedflip, or whatever it makes up on the spot.
         self.hardcoded_kickoffs = self.scout is None or self.scout.plan.kickoff == "fast"

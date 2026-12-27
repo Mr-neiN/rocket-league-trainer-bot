@@ -101,6 +101,7 @@ class Matches:
 
     def report(self) -> dict:
         from coach import full_report
+        from drill import load
 
         folder = self.root / "profiles"
         return {
@@ -113,6 +114,7 @@ class Matches:
                 {"when": m["when"], "mode": m["mode"], "you": m["goals"][0], "bot": m["goals"][1]}
                 for p in map(_load, sorted((folder / "coach").glob("*.json"))) for m in p.get("matches", [])
             ][-20:],
+            "drills": [r for f in sorted((folder / "drills").glob("*.json")) for r in load(f)][-10:],
             "coach": full_report(folder / "coach", everything=True),
         }
 

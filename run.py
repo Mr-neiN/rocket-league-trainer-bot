@@ -1,6 +1,7 @@
 """Start a match: `python run.py 1v1`, `2v2`, `friend` or `nemesis`. Ctrl+C stops it.
 
 Add a number for a match of that many minutes: `python run.py 1v1 7`.
+`python run.py drill` practises getting back in time.
 """
 import _thread
 import json
@@ -13,12 +14,13 @@ from time import sleep
 import psutil
 from rlbot import flat
 from rlbot.config import load_match_config
-from rlbot.managers import MatchManager
+from rlbot.managers import MatchManager, Renderer
 from rlbot.utils import gateway
 
 ROOT = Path(__file__).resolve().parent
 MATCHES = ROOT / "matches"
 sys.path.append(str(ROOT / "src"))
+import drill as drills  # noqa: E402
 from match_clock import MOST, MatchClock, set_length  # noqa: E402
 
 Phase = flat.MatchPhase
@@ -47,6 +49,40 @@ def tell_score(packet):
     now = {"you": scores.get(0, 0), "bot": scores.get(1, 0), "left": round(packet.match_info.game_time_remaining),
            "overtime": packet.match_info.is_overtime, "bots": sum(p.is_bot for p in packet.players)}
     print("STATUS " + json.dumps(now), flush=True)
+
+
+def run_drill(manager, drill):
+    """The drill sees every packet and arranges the pitch. False if the game went away."""
+    renderer = Renderer(manager.rlbot_interface)
+
+    def step(packet):
+        change = drill(packet)
+        if change:
+            manager.set_game_state(change)
+        drill.draw(renderer)
+        manager.packet = packet
+
+    manager.rlbot_interface.packet_handlers[:] = [step]
+    told = None
+    while drill.state != "done":
+        if not manager.rlbot_interface._running:
+            return False
+        if FROM_WEB and manager.packet:
+            told = tell_drill(manager.packet, drill, told)
+        sleep(0.1)
+    drill.save()
+    if FROM_WEB:
+        tell_drill(manager.packet, drill, told)
+    sleep(5)  # time to read the result
+    return True
+
+
+def tell_drill(packet, drill, told):
+    now = {"you": drill.saved, "bot": len(drill.tries) - drill.saved, "left": 0, "overtime": False,
+           "bots": sum(p.is_bot for p in packet.players), "drill": drill.status()}
+    if now != told:
+        print("STATUS " + json.dumps(now), flush=True)
+    return now
 
 
 def wait_for(manager, reached, tell=False):
@@ -98,7 +134,10 @@ if __name__ == "__main__":
     close_leftover_bots()
     manager = MatchManager()
     config = load_match_config(match)
-    clock = MatchClock(set_length(config, int(length)))
+    drill = drills.Drill() if choice == "drill" else None
+    if drill:
+        drills.prepare(config)
+    clock = MatchClock(None if drill else set_length(config, int(length)))
     manager.rlbot_interface.packet_handlers[:] = [lambda packet: setattr(manager, "packet", clock(packet))]
     try:
         manager.ensure_server_started()
@@ -110,10 +149,12 @@ if __name__ == "__main__":
         sleep(1)
         # The packets may still be about the match before this one.
         lost = not wait_for(manager, lambda phase: phase not in (Phase.Inactive, Phase.Ended))
-        if not lost:
+        if drill and not lost:
+            lost = not run_drill(manager, drill)
+        elif not lost:
             sleep(5)
             lost = not wait_for(manager, lambda phase: phase == Phase.Ended, tell=FROM_WEB)
-        if FROM_WEB and not lost:
+        if FROM_WEB and not lost and not drill:
             tell_score(manager.packet)
         finished = not lost
         sleep(2)  # let the bot save what it learned
@@ -124,7 +165,9 @@ if __name__ == "__main__":
         close_leftover_bots()
     if lost:
         sys.exit("Rocket League was closed, or the connection to it was lost.")
-    if finished and choice != "nemesis" and not FROM_WEB:  # only Rival keeps the games even enough to judge
+    if finished and drill and not FROM_WEB:
+        print("\n" + drills.report())
+    elif finished and choice != "nemesis" and not FROM_WEB:  # only Rival keeps the games even enough to judge
         from coach import full_report
 
         sys.stdout.reconfigure(encoding="utf-8")

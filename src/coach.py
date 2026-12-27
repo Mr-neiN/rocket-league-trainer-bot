@@ -45,7 +45,7 @@ METRICS = {
         "Keep moving: arrive late at speed rather than waiting still. Turn in an arc instead of stopping."),
     "goal_side": ("Time between the ball and your net", "%", 1,
         "Rotation: get back behind the ball sooner after an attack. Leave through the far post side, not "
-        "by chasing the ball."),
+        "by chasing the ball. The drill 'Get back in time' practises this."),
     "kept": ("Touches your team follows up", "%", 1,
         "First touch: too many touches go straight to the opponent. Practise soft catches and dribbling in "
         "freeplay, and choose control over a big hit when you have time."),

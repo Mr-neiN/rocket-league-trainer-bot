@@ -36,13 +36,14 @@
   <section aria-live="polite">
     <h2 id="state">Connecting …</h2>
     <p id="hint" class="soft"></p>
-    <div id="score" hidden><span class="you">You <b id="you">0</b></span><span class="bot"><b id="bot">0</b> <span id="botname">Rival</span></span><span id="left" class="soft"></span></div>
+    <div id="score" hidden><span class="you"><span id="youname">You</span> <b id="you">0</b></span><span class="bot"><b id="bot">0</b> <span id="botname">Rival</span></span><span id="left" class="soft"></span></div>
     <p id="problem" role="alert" hidden></p>
     <button id="stop" hidden>Stop the match</button>
   </section>
   <section><h2>Start a match</h2>
     <label class="length">Match length <input id="minutes" type="number" min="1" max="60" step="1" value="5" required> minutes</label>
     <div id="modes"></div></section>
+  <section id="drillbox" hidden><h2>Your drills</h2><div id="drills"></div></section>
   <section><h2>Rival's level</h2><div id="levels" class="soft">No matches yet.</div></section>
   <section><h2>Your last matches</h2><div id="matches" class="soft">No matches yet.</div></section>
   <section><h2>Your coach</h2><pre id="coach"></pre></section>
@@ -50,7 +51,8 @@
 <script>
 const $ = id => document.getElementById(id);
 const NAMES = { "1v1": ["1v1", "You against Rival"], "2v2": ["2v2", "You and a Rival against two Rivals"],
-  friend: ["With a friend", "Split-screen, against two Rivals"], nemesis: ["Nemesis", "The weaker bot, not coached"] };
+  friend: ["With a friend", "Split-screen, against two Rivals"], nemesis: ["Nemesis", "The weaker bot, not coached"],
+  drill: ["Drill: get back in time", "10 tries of up to 12 seconds, about 3 minutes"] };
 const STATES = { idle: ["Ready", "Turn Easy Anti-Cheat off in Epic or Steam before you start."],
   starting: ["Starting Rocket League …", "This can take a minute or two."], playing: ["Match running", "Switch to Rocket League."],
   stopping: ["Stopping …", ""], stopped: ["Match stopped", ""], finished: ["Match finished", ""], failed: ["The match did not start", ""] };
@@ -73,10 +75,17 @@ function show(s) {
   $("score").hidden = !s.score;
   if (s.score) {
     $("you").textContent = s.score.you; $("bot").textContent = s.score.bot;
-    $("botname").textContent = s.mode === "nemesis" ? "Nemesis" : "Rival";
+    const d = s.score.drill;
+    $("youname").textContent = d ? "Saved" : "You";
+    $("botname").textContent = d ? "Missed" : s.mode === "nemesis" ? "Nemesis" : "Rival";
     const t = Math.max(0, s.score.left);
     $("left").textContent = s.state === "playing" ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")} left` : "";
     if (s.state === "playing" && s.score.overtime) $("left").textContent = "Overtime";
+    if (d) {
+      $("left").textContent = s.state === "playing" ? `Try ${d.try} of ${d.of}` : "";
+      if (["playing", "finished"].includes(s.state)) $("state").textContent = s.state === "playing" ? "Drill running" : "Drill finished";
+      if (d.last) $("hint").textContent = d.last;
+    }
   }
   $("stop").hidden = !busy; $("stop").disabled = s.state === "stopping";
   if (modes !== s.modes.join()) {
@@ -99,15 +108,21 @@ async function act(path, body) {
   problem = "";
   try { show(await api(path, body)); } catch (e) { problem = e.message; showProblem(problem); }
 }
+function table(head, rows) {
+  const t = document.createElement("table"), row = (tag, cells) => { const tr = document.createElement("tr"); tr.append(...cells.map(c => el(tag, c))); return tr; };
+  t.append(row("th", head), ...rows.map(r => row("td", r)));
+  return t;
+}
 async function loadReport() {
   try {
     const r = await api("report");
     if (r.levels.length) $("levels").replaceChildren(...r.levels.map(l => el("p", `${l.mode}: ${Math.round(l.level * 100)}% of full strength (${l.name})`)));
     if (r.matches.length) {
-      const t = document.createElement("table"), row = (tag, cells) => { const tr = document.createElement("tr"); tr.append(...cells.map(c => el(tag, c))); return tr; };
-      t.append(row("th", ["When", "Mode", "You", "Rival"]), ...r.matches.reverse().map(m => row("td", [m.when, m.mode, m.you, m.bot])));
-      $("matches").replaceChildren(t);
+      $("matches").replaceChildren(table(["When", "Mode", "You", "Rival"], r.matches.reverse().map(m => [m.when, m.mode, m.you, m.bot])));
     }
+    $("drillbox").hidden = !r.drills?.length;
+    if (r.drills?.length) $("drills").replaceChildren(table(["When", "Saved", "Back after, on average"],
+      r.drills.reverse().map(d => [d.when, `${d.saved} of ${d.of}`, d.back === null ? "never" : `${d.back.toFixed(1)} s`])));
     $("coach").textContent = r.coach.trim();
   } catch (e) { /* the status line already says what is wrong */ }
 }

@@ -140,6 +140,15 @@ def test_report(pages, tmp_path):
     c.save()
     r = json.loads(call(pages[2] + "/api/report")[1])
     assert r["matches"][0]["you"] == 3 and r["matches"][0]["bot"] == 4 and "COACH'S REPORT FOR Me" in r["coach"]
+    assert r["drills"] == []
+
+
+def test_report_shows_drills(pages, tmp_path):
+    folder = tmp_path / "profiles" / "drills"
+    folder.mkdir(parents=True)
+    (folder / "me.json").write_text(json.dumps({"name": "Me", "results": [{"when": str(i), "saved": 6, "of": 10, "back": None} for i in range(12)]}))
+    r = json.loads(call(pages[2] + "/api/report")[1])
+    assert [d["when"] for d in r["drills"]] == [str(i) for i in range(2, 12)]
 
 
 def test_bots_can_start_while_run_py_listens_for_stop():

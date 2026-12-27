@@ -41,6 +41,49 @@ Or without the page, in the installed folder:
     .\venv\Scripts\python run.py friend     you and a friend against two Rivals
     .\venv\Scripts\python run.py nemesis    you against Nemesis
     .\venv\Scripts\python run.py 1v1 7      the same, but 7 minutes long
+    .\venv\Scripts\python run.py drill      practise getting back in time
+
+### Start matches from Steam
+
+Close Steam (Steam menu, Exit), then run this in the installed folder:
+
+    .\venv\Scripts\python src\steam.py
+
+It adds 1v1, 2v2, the friend match and the drill to your Steam library, also if you
+own Rocket League on Epic. Started this way, Rocket League runs under Steam, so
+Steam can handle your controller. Close Rocket League first if it is already open.
+
+Matches last 5 minutes: for another length, change the number at the end of the
+launch options in the entry's properties. Steam shows the match as running until
+you close Rocket League. `src\steam.py remove` takes the entries out again.
+
+### Start matches in a game that is already open
+
+A match can only join a Rocket League that was opened with RLBot's launch options.
+A game that a match opened has them, so leave it open and start the next match from
+the page. To open the game yourself first, add this to its launch options in Epic or
+Steam, on one line:
+
+    -rlbot RLBot_ControllerURL=127.0.0.1:23233 RLBot_PacketSendRate=240 -nomovie
+
+Then open Rocket League with Easy Anti-Cheat off, wait for the main menu, and start a
+match from the page. Take the options out again to play online.
+
+Without them, on Epic, starting a match closes the open game and opens it again.
+On Steam, close the game yourself first.
+
+### Drill: get back in time
+
+Choose it on the page, or run `run.py drill`. You start caught upfield while Rival
+attacks your goal, ten times, on both sides of the pitch. A try counts as saved if
+you get between the ball and your goal and do not concede within 12 seconds; it
+ends sooner if you win the ball and clear it, or if somebody scores. Scoring
+yourself counts as saved too.
+
+You also see how long you took to get back. Every session has the same ten starts,
+shuffled, against Rival at the same fixed level (40%), so you can compare your
+scores. Drills do not change Rival's level or your coach report, and only finished
+ones are saved, in `profiles\drills`.
 
 ### Match length
 

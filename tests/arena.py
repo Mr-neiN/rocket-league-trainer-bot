@@ -129,6 +129,21 @@ class Match:
         self.phase, self.touch = flat.MatchPhase.Kickoff, [-1.0] * len(self.cars)
         self.waited = 0
 
+    def change(self, wanted: flat.DesiredGameState) -> None:
+        """What the game does when it is told to put things somewhere."""
+        things = [(self.arena.ball, b.physics) for b in wanted.ball_states]
+        for i, c in enumerate(wanted.car_states):
+            if c.physics:
+                things.append((self.cars[i], c.physics))
+        for thing, p in things:
+            s = thing.get_state()
+            for name, v in (("pos", p.location), ("vel", p.velocity), ("ang_vel", p.angular_velocity)):
+                setattr(s, name, rs.Vec(v.x, v.y, v.z))
+            if thing is not self.arena.ball:
+                s.rot_mat = rs.Angle(p.rotation.yaw, p.rotation.pitch, p.rotation.roll).as_rot_mat()
+                s.boost = wanted.car_states[self.cars.index(thing)].boost_amount
+            thing.set_state(s)
+
     def packet(self) -> flat.GamePacket:
         players = []
         for i, c in enumerate(self.cars):

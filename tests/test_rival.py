@@ -101,7 +101,8 @@ def test_sim_a_friend_joins_during_the_match(make, tmp_path):
     assert a.difficulty.skill == b.difficulty.skill
     a.retire()
     assert len(list((tmp_path / "coach").glob("*.json"))) == 1
-    assert list(Profile("player2", tmp_path).levels) == ["2v2"]
+    # A level is only written down once there was a goal, and this may end 0-0.
+    assert list(Profile("player2", tmp_path).levels) == (["2v2"] if any(m.score) else [])
 
 
 def test_sim_a_match_with_its_own_length(make, tmp_path, monkeypatch):
