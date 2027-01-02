@@ -4,6 +4,9 @@ param(
     [string]$Folder = "$env:USERPROFILE\adaptive-bot",
     [string]$ShortcutFolder = [Environment]::GetFolderPath('Desktop'),
     [ValidateSet('', 'Epic', 'Steam')][string]$Launcher = '',
+    [switch]$ListOld,    # only say where older copies are
+    [switch]$RemoveOld,  # move them to the Recycle Bin once this one is installed
+    [string]$LookIn = '',  # for tests: look for older copies only in these folders (a;b)
     [switch]$Update  # Rival updating itself: leaves the shortcut and unchanged packages alone
 )
 $ErrorActionPreference = 'Stop'
@@ -52,10 +55,75 @@ function Install-RLBot {
     Move-Item $part "$Folder\RLBotServer.exe"
 }
 
-function Stop-Helper {  # it would keep files of the old version in use
+function Stop-Helper($Of = $Folder) {  # it would keep files of the old version in use
     Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
-        Where-Object { $_.CommandLine -like "*$Folder\web\helper.py*" } |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Contains("$Of\web\helper.py") } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
+function Test-OldCopy([string]$Path) {
+    # Only what an installer of ours made: never a download without its Python environment, or somebody's git copy.
+    foreach ($f in 'src\rival.py', 'web\helper.py', 'run.py', 'install.ps1', 'venv\Scripts\python.exe') {
+        if (-not (Test-Path -LiteralPath "$Path\$f")) { return $false }
+    }
+    if (-not ((Test-Path -LiteralPath "$Path\nexto\nexto-model.pt") -or (Test-Path -LiteralPath "$Path\brains\galactus.npz"))) { return $false }
+    if ((Test-Path -LiteralPath "$Path\.git") -or ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+    foreach ($other in $Folder, $PSScriptRoot) {  # not this one, and nothing that holds it or is in it
+        if ("$other\".StartsWith("$Path\", 'OrdinalIgnoreCase') -or "$Path\".StartsWith("$other\", 'OrdinalIgnoreCase')) { return $false }
+    }
+    $theirs = $mine = [version]'0.0.0'  # versions before 1.0.0 did not say
+    if (Test-Path -LiteralPath "$Path\VERSION") { [void][version]::TryParse((Get-Content -LiteralPath "$Path\VERSION" -Raw).Trim(), [ref]$theirs) }
+    [void][version]::TryParse((Get-Content "$PSScriptRoot\VERSION" -Raw).Trim(), [ref]$mine)
+    return $theirs -le $mine
+}
+
+function Find-OldCopies {
+    $places = New-Object Collections.Generic.List[string]
+    if ($LookIn) {
+        $roots = $LookIn -split ';'
+    } else {
+        $link = "$ShortcutFolder\Rival.lnk"
+        if (Test-Path $link) { $places.Add((New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory) }
+        foreach ($p in Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'") {
+            if ($p.CommandLine -match '"([^"]+)\\web\\helper\.py"') { $places.Add($Matches[1]) }
+        }
+        $roots = @($env:USERPROFILE, [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), "$env:USERPROFILE\Downloads")
+    }
+    $now = $roots
+    for ($depth = 0; $depth -lt 3; $depth++) {
+        $now = @(foreach ($r in $now) {
+            Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notmatch '^(\.|AppData$|node_modules$|venv$)' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+                ForEach-Object { $_.FullName }
+        }) | Select-Object -Unique
+        foreach ($d in $now) { if (Test-Path -LiteralPath "$d\src\rival.py") { $places.Add($d) } }
+    }
+    $places | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Sort-Object -Unique | Where-Object { Test-OldCopy $_ }
+}
+
+function Remove-OldCopy([string]$Old) {
+    if (-not (Test-OldCopy $Old)) { return }
+    Stop-Helper $Old
+    Start-Sleep 1
+    if (Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$Old\", 'OrdinalIgnoreCase') }) {
+        Write-Host "NOTE: The older copy is still in use, so it stays: $Old"
+        return
+    }
+    if (Test-Path -LiteralPath "$Old\profiles") {
+        # What is already here is newer or as good. Anything else comes along.
+        robocopy "$Old\profiles" "$Folder\profiles" /E /XC /XN /XO /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { Write-Host "     Its progress could not be copied, so it stays: $Old"; return }
+    }
+    # 1 GB that can be downloaded again would not fit in many a Recycle Bin.
+    Remove-Item -LiteralPath "$Old\venv" -Recurse -Force
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Old, 'OnlyErrorDialogs', 'SendToRecycleBin')
+    Write-Host "     Moved to the Recycle Bin: $Old"
+    $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+    if ($steam -and (Get-ChildItem "$steam\userdata\*\config\shortcuts.vdf" -ErrorAction SilentlyContinue |
+            Where-Object { [IO.File]::ReadAllText($_.FullName).Contains("$Old\") })) {
+        Write-Host "NOTE: Your Steam library still has entries for the old copy. Remove them there, and add new ones as the README says."
+    }
 }
 
 function Add-Shortcut {
@@ -73,6 +141,10 @@ try {
     if ((Test-Path $Folder) -and (Get-ChildItem $Folder -Force | Select-Object -First 1) -and -not (Test-Path "$Folder\src\rival.py")) {
         throw "$Folder already holds something else. Choose another folder: install.cmd -Folder C:\another\place"
     }
+
+    if ($ListOld) { Find-OldCopies | ForEach-Object { "OLD: $_" }; exit 0 }
+    # Now, because the shortcut may be the only thing that knows where one is.
+    $old = @(if (-not $Update) { Find-OldCopies })
 
     $before = ''  # what an earlier installation used
     if (Test-Path "$Folder\matches\1v1.toml") {
@@ -100,26 +172,32 @@ try {
         if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
             throw 'Install uv from https://docs.astral.sh/uv, then run this again.'
         }
-        winget install --id astral-sh.uv --exact --source winget
+        winget install --id astral-sh.uv --exact --source winget --disable-interactivity
         $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
         if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
             throw 'uv is not available yet. Open this installer again; if that does not help, restart the PC.'
         }
     }
 
-    Write-Host '3/5  Installing the bots (about 200 MB to download, 1.2 GB on disk)'
+    Write-Host '3/5  Installing the bots (up to 60 MB to download, 200 MB on disk with Python)'
     $needed = (Get-FileHash "$Folder\requirements.txt").Hash
     $have = Get-Content "$Folder\venv\installed.txt" -ErrorAction SilentlyContinue
     if ($Update -and $have -eq $needed) {
         Write-Host '     Nothing new needed'
     } else {
         if ($Update) {  # into what is there: if this fails, for example offline, the old packages still work
-            uv pip install --python "$Folder\venv\Scripts\python.exe" --index-strategy unsafe-best-match -r "$Folder\requirements.txt"
+            uv pip install --python "$Folder\venv\Scripts\python.exe" -r "$Folder\requirements.txt"
         } else {
             powershell -NoProfile -ExecutionPolicy Bypass -File "$Folder\setup.ps1"
         }
         if ($LASTEXITCODE) { throw 'Setting up the bots failed; the reason is shown above.' }
         Set-Content "$Folder\venv\installed.txt" $needed
+    }
+    if (Test-Path "$Folder\nexto\nexto-model.pt") {  # what versions before 1.2.0 drove with
+        Remove-Item -LiteralPath "$Folder\nexto" -Recurse -Force
+        if (Test-Path "$Folder\venv\Lib\site-packages\torch") {  # 1 GB, only used by that
+            uv pip uninstall --python "$Folder\venv\Scripts\python.exe" torch rlgym-compat
+        }
     }
 
     Write-Host '4/5  Getting RLBot, which connects the bots to the game (6 MB)'
@@ -138,6 +216,10 @@ try {
         Write-Host '     Rocket League was not found, so matches will use Epic. On Steam, run: install.cmd -Launcher Steam'
     }
     if (-not $Update) { Add-Shortcut }
+    foreach ($o in $old) {
+        if (-not $RemoveOld) { Write-Host "     An older copy is in $o. To remove it: install.cmd -RemoveOld"; continue }
+        try { Remove-OldCopy $o } catch { Write-Host "     Could not remove all of $o`: $_" }  # Rival itself is installed
+    }
     # Last, so that an update that failed half way is tried again.
     if ($PSScriptRoot -ne $Folder) { Copy-Item "$PSScriptRoot\VERSION" "$Folder\VERSION" -Force }
 

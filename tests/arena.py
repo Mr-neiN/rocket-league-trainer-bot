@@ -174,7 +174,8 @@ class Match:
         return flat.GamePacket(
             players=players,
             balls=[flat.BallInfo(physics=flat.Physics(_v(b.pos), flat.Rotator(), _v(b.vel), _v(b.ang_vel)))],
-            boost_pads=[flat.BoostPadState(p.is_active, 0 if p.is_active else p.cooldown) for p in pads],
+            boost_pads=[flat.BoostPadState(p.is_active, 0 if p.is_active else (10 if b.is_big else 4) - p.cooldown)
+                         for b, p in zip(self.pads, pads)],
             match_info=flat.MatchInfo(seconds_elapsed=self.now, frame_num=self.tick, match_phase=self.phase, world_gravity_z=-650),
             teams=[flat.TeamInfo(i, s) for i, s in enumerate(self.score)],
         )
@@ -188,9 +189,9 @@ class Match:
 
     def run(self, bots: dict, seconds: float, every: int = 1, on_goal=None):
         """`every` = ticks between packets (1 is what the game gives at 120 fps)."""
-        wants = [b for b in bots.values() if getattr(b, "needs_prediction", False)]
         for _ in range(int(seconds * 120 / every)):
             p = self.packet()
+            wants = [b for b in bots.values() if getattr(b, "needs_prediction", False)]
             if wants and self.tick % 6 < every:
                 pred = self.prediction()
                 for b in wants:

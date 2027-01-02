@@ -191,7 +191,7 @@ def test_sim_finds_a_planted_weakness(tmp_path, monkeypatch, weakness, key, size
     monkeypatch.setattr(Rival, "folder", tmp_path)
     monkeypatch.setattr(Rival, "coach_folder", tmp_path / "coach")
     p = Profile("player0", tmp_path)
-    p.levels[f"{size}v{size}"] = [1.0, 30]
+    p.levels[f"{size}v{size}"] = [0.7, 30]  # about even for a full-strength Nexto
     p.save()
     m = arena.Match([0] * size + [1] * size, 11, humans=(0,))
     bots = {0: nexto(m, 0), **{i: seat(Rival(), m, i) for i in range(1, 2 * size)}}
@@ -205,7 +205,7 @@ def test_sim_finds_a_planted_weakness(tmp_path, monkeypatch, weakness, key, size
         return o
 
     bots[0].get_output = flawed
-    m.run(bots, 900 if weakness is no_jumping else 600, every=2)  # good chances in the air are rare
+    m.run(bots, 900 if weakness in (no_jumping, sleeps_at_kickoff) else 600, every=2)  # these chances are rare
     bots[size].retire()
     text = c.full_report(tmp_path / "coach", everything=True)
     print("SCORE", m.score)

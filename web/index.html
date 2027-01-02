@@ -15,7 +15,7 @@
   section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0; }
   #score { display: flex; gap: 16px; align-items: baseline; font-variant-numeric: tabular-nums; margin-top: 8px; }
   #score b { font-size: 3rem; line-height: 1.1; } .you { color: var(--you); } .bot { color: var(--bot); }
-  #modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  #modes, .online { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
   button { font: inherit; color: inherit; text-align: left; padding: 14px 16px; border-radius: 10px; cursor: pointer;
     border: 1px solid var(--line); background: var(--bg); }
   button b, button span { display: block; } button:hover:not(:disabled) { border-color: var(--you); }
@@ -24,6 +24,10 @@
   .length { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 16px; }
   input { font: inherit; color: inherit; width: 5em; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
   input:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; } input:invalid { border-color: var(--bad); }
+  #checks { list-style: none; margin: 0; padding: 0; } #checks li { padding: 12px 0; border-top: 1px solid var(--line); }
+  #checks b { display: block; } #checks .bad b { color: var(--bad); } #checks button, #again, .small { padding: 6px 14px; margin-top: 8px; }
+  .online { margin-top: 16px; } #addressbox { margin: 16px 0 0; } #address { width: 11em; }
+  #share { margin-top: 12px; } #share button { padding: 6px 14px; margin: 8px 8px 0 0; }
   #stop { margin-top: 16px; color: var(--bad); font-weight: 600; }
   #problem { color: var(--bad); margin-top: 8px; overflow-wrap: anywhere; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -37,12 +41,20 @@
     <h2 id="state">Connecting …</h2>
     <p id="hint" class="soft"></p>
     <div id="score" hidden><span class="you"><span id="youname">You</span> <b id="you">0</b></span><span class="bot"><b id="bot">0</b> <span id="botname">Rival</span></span><span id="left" class="soft"></span></div>
+    <div id="share" hidden></div>
     <p id="problem" role="alert" hidden></p>
     <button id="stop" hidden>Stop the match</button>
   </section>
+  <section id="todo" hidden><h2>Before your first match</h2><ul id="checks"></ul><button id="again">Check again</button></section>
   <section><h2>Start a match</h2>
-    <label class="length">Match length <input id="minutes" type="number" min="1" max="60" step="1" value="5" required> minutes</label>
+    <label class="length">Match length <input id="minutes" type="number" min="0" max="60" step="1" value="5" required> minutes (0 = no limit)</label>
     <div id="modes"></div></section>
+  <section><h2>Play online with a friend</h2>
+    <p class="soft">Each at your own PC, together against two Rivals. Both of you need Rival, and the same network or Tailscale.</p>
+    <div class="online"><button id="host"><b>Open a match</b><span class="soft">Your friend joins you</span></button>
+      <button id="join"><b>Join your friend</b><span id="joininfo" class="soft"></span></button></div>
+    <label class="length" id="addressbox">Your friend's address <input id="address" inputmode="decimal" autocomplete="off" placeholder="100.101.102.103"></label>
+    <button id="other" class="small">Change the address</button></section>
   <section id="drillbox" hidden><h2>Your drills</h2><div id="drills"></div></section>
   <section><h2>Rival's level</h2><div id="levels" class="soft">No matches yet.</div></section>
   <section><h2>Your last matches</h2><div id="matches" class="soft">No matches yet.</div></section>
@@ -52,7 +64,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const NAMES = { "1v1": ["1v1", "You against Rival"], "2v2": ["2v2", "You and a Rival against two Rivals"],
-  friend: ["With a friend", "Split-screen, against two Rivals"], nemesis: ["Nemesis", "The weaker bot, not coached"],
+  friend: ["Split-screen with a friend", "At this PC, against two Rivals"], nemesis: ["Nemesis", "The weaker bot, not coached"],
   drill: ["Drill: get back in time", "10 tries of up to 12 seconds, about 3 minutes"] };
 const STATES = { idle: ["Ready", "Turn Easy Anti-Cheat off in Epic or Steam before you start."],
   starting: ["Starting Rocket League …", "This can take a minute or two."], playing: ["Match running", "Switch to Rocket League."],
@@ -81,7 +93,7 @@ function show(s) {
     $("youname").textContent = d ? "Saved" : "You";
     $("botname").textContent = d ? "Missed" : s.mode === "nemesis" ? "Nemesis" : "Rival";
     const t = Math.max(0, s.score.left);
-    $("left").textContent = s.state === "playing" ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")} left` : "";
+    $("left").textContent = s.state !== "playing" ? "" : s.score.left === null ? "No time limit" : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")} left`;
     if (s.state === "playing" && s.score.overtime) $("left").textContent = "Overtime";
     if (d) {
       $("left").textContent = s.state === "playing" ? `Try ${d.try} of ${d.of}` : "";
@@ -89,6 +101,7 @@ function show(s) {
       if (d.last) $("hint").textContent = d.last;
     }
   }
+  showOnline(s);
   $("stop").hidden = !busy; $("stop").disabled = s.state === "stopping";
   if (modes !== s.modes.join()) {
     modes = s.modes.join();
@@ -101,11 +114,50 @@ function show(s) {
       return b;
     }));
   }
-  for (const b of $("modes").children) b.disabled = busy;
+  for (const b of [...$("modes").children, $("host"), $("join")]) b.disabled = busy;
   showProblem(s.problem || problem);
-  if (last !== s.state && !busy) loadReport();
+  if (last !== s.state && !busy) { loadReport(); loadChecks(); }
   last = s.state;
 }
+// The address is kept, so that joining again is one click.
+let editing = false;
+function showAddress() {
+  const saved = localStorage.getItem("friend") || "";
+  $("addressbox").hidden = saved && !editing; $("other").hidden = !saved || editing;
+  $("joininfo").textContent = saved && !editing ? saved : "Type the address your friend sees";
+}
+$("other").onclick = () => { editing = true; $("address").value = localStorage.getItem("friend"); showAddress(); $("address").focus(); };
+$("host").onclick = () => act("start", { mode: "host" });
+$("join").onclick = async () => {
+  const typed = $("addressbox").hidden ? localStorage.getItem("friend") : $("address").value.trim();
+  if (!typed) { problem = "Type your friend's address first."; showProblem(problem); $("address").focus(); return; }
+  await act("start", { mode: "join", address: typed });
+  if (!problem) { localStorage.setItem("friend", typed); editing = false; showAddress(); }
+};
+$("address").onkeydown = e => { if (e.key === "Enter") $("join").click(); };
+let shared = "";
+function showOnline(s) {
+  const o = s.state === "playing" && s.score?.online;
+  if (!o) { $("share").hidden = true; shared = ""; return; }
+  const friend = o.people.slice(1).join(", ");
+  [$("state").textContent, $("hint").textContent] =
+    o.state === "trying" ? ["Trying to reach your friend …", `Your friend has to choose "Open a match" first. This keeps trying ${o.address}. If you both use Tailscale, it has to be on.`]
+    : o.state === "team" ? ["Connected", "Getting you a car …"]
+    : o.state === "waiting" ? ["Your match is open", "Your friend can join now. Rival learns nothing until then."]
+    : o.role === "host" ? [`${friend} is in`, "Switch to Rocket League. The match has no time limit."]
+    : ["You are in", "Switch to Rocket League."];
+  $("score").hidden = o.state !== "in";
+  const list = o.state === "waiting" ? [...o.addresses.tailscale.map(a => ["Tailscale", a]), ...o.addresses.home.map(a => ["Same home network", a])] : [];
+  $("share").hidden = !list.length;
+  if (shared === list.join()) return;
+  shared = list.join();
+  $("share").replaceChildren(...list.map(([where, a]) => {
+    const b = el("button", `${where}: ${a}  (copy)`);
+    b.onclick = async () => { await navigator.clipboard.writeText(a); b.textContent = `${where}: ${a}  (copied)`; };
+    return b;
+  }));
+}
+showAddress();
 async function act(path, body) {
   problem = "";
   try { show(await api(path, body)); } catch (e) { problem = e.message; showProblem(problem); }
@@ -114,6 +166,27 @@ function table(head, rows) {
   const t = document.createElement("table"), row = (tag, cells) => { const tr = document.createElement("tr"); tr.append(...cells.map(c => el(tag, c))); return tr; };
   t.append(row("th", head), ...rows.map(r => row("td", r)));
   return t;
+}
+// What only the player can look at stays here until they say it is done.
+const done = () => JSON.parse(localStorage.getItem("done") || "[]");
+async function loadChecks() {
+  try {
+    const open = (await api("checks")).checks.filter(c => c.state === "bad" || c.state === "ask" && !done().includes(c.id));
+    $("todo").hidden = !open.length;
+    $("checks").replaceChildren(...open.map(c => {
+      const li = document.createElement("li");
+      li.className = c.state;
+      li.append(el("b", c.name), el("span", c.fix));
+      if (c.state === "ask") {
+        const b = el("button", "Done");
+        b.setAttribute("aria-label", `Done: ${c.name}`);
+        b.style.display = "block";
+        b.onclick = () => { localStorage.setItem("done", JSON.stringify([...done(), c.id])); loadChecks(); };
+        li.append(b);
+      }
+      return li;
+    }));
+  } catch (e) { /* the status line already says what is wrong */ }
 }
 async function loadReport() {
   try {
@@ -131,12 +204,13 @@ async function loadReport() {
 }
 $("minutes").value = localStorage.getItem("minutes") || 5;
 $("minutes").onchange = () => $("minutes").checkValidity() && localStorage.setItem("minutes", $("minutes").value);
+$("again").onclick = loadChecks;
 $("stop").onclick = () => act("stop", {});
 async function poll() {
   try { show(await api("status")); }
   catch (e) {
     $("state").textContent = "No connection"; $("hint").textContent = ""; $("score").hidden = $("stop").hidden = true;
-    for (const b of $("modes").children) b.disabled = true;
+    for (const b of [...$("modes").children, $("host"), $("join")]) b.disabled = true;
     last = ""; showProblem(e instanceof TypeError ? "The web page's container is not answering. Is Docker running?" : e.message);
   }
   setTimeout(poll, 2000);

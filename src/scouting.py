@@ -133,11 +133,11 @@ class Profile:
         for g, opts in ARMS.items():
             # The bot's right is the opponent's left, so name sides their way.
             label = FLIP if g == "aim" else {}
-            if self.levels:  # Rival: Nexto decides how to defend, so nothing to report
+            if self.levels:  # Rival: its driver decides how to defend, so nothing to report
                 if g == "defence":
                     continue
                 if g == "kickoff":
-                    label = {"fast": "speedflip", "wait": "improvised"}
+                    label = {"fast": "full strength", "wait": "at its level"}
             parts = (f"{label.get(a, a)} {self.success(g, a):.0%} of {self.arms[g][a][1]:.0f}" for a in opts)
             lines.append(f"  {g:<12}" + ", ".join(parts))
         lines.append(

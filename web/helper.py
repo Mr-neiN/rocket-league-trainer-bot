@@ -9,6 +9,7 @@ accepts requests that carry the token from ../.env, which it makes on first use.
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import os
 import secrets
@@ -42,13 +43,21 @@ class Matches:
     def running(self) -> bool:
         return self.process is not None and self.process.poll() is None
 
-    def start(self, mode: str, minutes: int = 5) -> str | None:
+    def start(self, mode: str, minutes: int = 5, address: str = "") -> str | None:
         """Returns what is wrong, if anything."""
         with self.lock:
-            if mode not in self.modes():
+            more = [str(minutes)]
+            if mode == "host":
+                more = []
+            elif mode == "join":
+                try:
+                    more = [str(ipaddress.IPv4Address(address.strip().removesuffix(":7777")))]
+                except ValueError:
+                    return "That is not an address. It looks like 100.101.102.103."
+            elif mode not in self.modes():
                 return "There is no such match."
-            if type(minutes) is not int or not 1 <= minutes <= 60:
-                return "The match length must be a whole number of minutes from 1 to 60."
+            if type(minutes) is not int or not 0 <= minutes <= 60:
+                return "The match length must be a whole number of minutes from 1 to 60, or 0 for no limit."
             if self.running():
                 return "A match is already running. Stop it first."
             if self.updating:
@@ -58,7 +67,7 @@ class Matches:
             # python.exe rather than pythonw.exe, so its output can be read; no window either way.
             python = Path(sys.executable).with_name("python.exe" if os.name == "nt" else Path(sys.executable).name)
             self.process = subprocess.Popen(
-                [str(python), "run.py", mode, str(minutes)], cwd=self.root,
+                [str(python), "run.py", mode, *more], cwd=self.root,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace",
                 env={**os.environ, "RIVAL_HELPER": "1", "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"},
@@ -164,6 +173,10 @@ def handler(matches: Matches, token: str):
                 self.answer(200, matches.status())
             elif self.path == "/report":
                 self.answer(200, matches.report())
+            elif self.path == "/checks":
+                from ready import checks
+
+                self.answer(200, {"checks": checks(matches.root)})
             else:
                 self.answer(404, {"error": "Not found."})
 
@@ -177,7 +190,7 @@ def handler(matches: Matches, token: str):
                 body = {}
             body = body if isinstance(body, dict) else {}
             if self.path == "/start":
-                problem = matches.start(str(body.get("mode")), body.get("minutes", 5))
+                problem = matches.start(str(body.get("mode")), body.get("minutes", 5), str(body.get("address", "")))
                 self.answer(409 if problem else 200, {"error": problem} if problem else matches.status())
             elif self.path == "/stop":
                 matches.stop()

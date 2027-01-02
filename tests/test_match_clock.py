@@ -74,6 +74,16 @@ def test_every_bot_is_told(name):
     assert bots and all([(e.name, e.value) for e in b.environment] == [("RIVAL_MINUTES", "7")] for b in bots)
 
 
+def test_no_time_limit():
+    match = load_match_config(MATCHES / "1v1.toml")
+    assert set_length(match, 0) is None and match.mutators.match_length == flat.MatchLengthMutator.Unlimited
+    assert not any(p.variety.environment for p in match.player_configurations if isinstance(p.variety, flat.CustomBot))
+    g = Game(None)
+    g.score = [3, 0]
+    p = g.play(4000)
+    assert p.match_info.match_phase == Phase.Active and p.match_info.is_unlimited_time
+
+
 def test_without_a_length_nothing_changes(monkeypatch):
     monkeypatch.delenv("RIVAL_MINUTES", raising=False)
     p = flat.GamePacket()

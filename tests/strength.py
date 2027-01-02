@@ -8,10 +8,10 @@ import logging
 import sys
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "src"), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "src"), str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent / "nexto")]
 import arena
 import numpy as np
-from rival import Nexto, Rival, handicap
+from nexto_bot import Nexto
 from rlbot import flat
 
 
@@ -26,7 +26,7 @@ def seat(bot, match, index):
 def nexto(match, index, level=1.0):
     b = Nexto()
     b.controls, b.action = flat.ControllerState(), np.zeros(8)  # shared between copies otherwise
-    b.tick_skip, b.beta = handicap(level)
+    b.tick_skip, b.beta = round(24 - 16 * level), 0.5 + 0.5 * level
     return seat(b, match, index)
 
 

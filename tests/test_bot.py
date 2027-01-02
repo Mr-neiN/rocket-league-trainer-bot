@@ -211,7 +211,7 @@ def test_difficulty_settles_just_above_the_player(tmp_path, human):
             blank = Ball(Vec(0, 0), Vec(0, 0))
             d.update(world(0, blank))
             for g in range(7):
-                chance = 1 / (1 + 10 ** (-3 * (p.skill - human)))
+                chance = 1 / (1 + 10 ** (-3 * (d.play - human)))
                 bot = rng.random() < chance
                 mine, theirs = mine + bot, theirs + (not bot)
                 d.update(world(g + 1, blank, score=(mine, theirs)))

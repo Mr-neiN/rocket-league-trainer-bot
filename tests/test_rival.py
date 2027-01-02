@@ -1,5 +1,6 @@
 """Rival in accurate physics, with a held-back Nexto standing in for the person."""
 import json
+from math import inf
 
 import arena
 import pytest
@@ -29,7 +30,8 @@ def test_ball_squeezed_through_a_corner_restarts_play(sx, sy):
 
 
 def test_handicap_scale():
-    assert handicap(1) == (8, 1.0) and handicap(0) == (24, 0.5)
+    assert handicap(1) == (8, inf) and handicap(0) == (24, 1)
+    assert all(handicap(k / 20)[1] < handicap((k + 1) / 20)[1] for k in range(20))
     skips = [handicap(k / 20)[0] for k in range(21)]
     assert skips == sorted(skips, reverse=True)
 
@@ -53,7 +55,13 @@ def test_sim_finds_the_players_level(make, player, low, high):
 def test_sim_two_against_two(make, tmp_path):
     m = arena.Match([0, 0, 1, 1], 3, humans=(0,))
     mate, a, b = (make(m, i) for i in (1, 2, 3))
-    m.run({0: nexto(m, 0, 0.6), 1: mate, 2: a, 3: b}, 200, every=2)
+    bots = {0: nexto(m, 0, 0.6), 1: mate, 2: a, 3: b}
+    for _ in range(10):  # some matches stay without a goal for a while
+        m.run(bots, 100, every=2)
+        if sum(m.score) > 1:
+            break
+    assert sum(m.score)
+    assert all(len(x.ball_prediction.slices) for x in (mate, a, b))
     print("2v2", m.score, [x.difficulty.skill for x in (mate, a, b)])
     # All three agree on the level, and exactly one of them keeps the file.
     assert mate.difficulty.skill == a.difficulty.skill == b.difficulty.skill
@@ -68,7 +76,7 @@ def test_sim_full_strength_without_a_person(make, monkeypatch):
     m = arena.Match([0, 1], 5)
     r = make(m, 1)
     m.run({0: nexto(m, 0), 1: r}, 5, every=2)
-    assert (r.tick_skip, r.beta) == (8, 1.0) and r.scout is None
+    assert (r.tick_skip, r.sure) == (8, inf) and r.scout is None
 
 
 def test_sim_picks_up_where_it_left_off(make, tmp_path):
@@ -78,7 +86,21 @@ def test_sim_picks_up_where_it_left_off(make, tmp_path):
     m = arena.Match([0, 1], 5, humans=(0,))
     r = make(m, 1)
     m.run({0: nexto(m, 0), 1: r}, 2, every=2)
-    assert (r.tick_skip, r.beta) == handicap(0.42)
+    assert (r.tick_skip, r.sure) == handicap(0.42)
+
+
+def test_only_the_opponents_ease_off(make):
+    m = arena.Match([0, 0, 1, 1], 3, humans=(0,))
+    bots = {i: make(m, i) for i in (1, 2, 3)}
+    m.run(bots, 0.2)
+    m.score = [0, 1]
+    m.run(bots, 0.2)
+    m.score = [0, 4]
+    m.run(bots, 0.2)
+    mate, a, b = bots.values()
+    level = mate.difficulty.skill
+    assert (mate.tick_skip, mate.sure) == handicap(level)
+    assert (a.tick_skip, a.sure) == (b.tick_skip, b.sure) == handicap(level - 0.12)
 
 
 def test_sim_a_friend_joins_during_the_match(make, tmp_path):
@@ -124,6 +146,20 @@ def test_sim_a_match_with_its_own_length(make, tmp_path, monkeypatch):
     assert len(saved) == 1 and saved[0]["goals"] == score
 
 
+def test_sim_stopping_a_match_without_a_limit_keeps_what_was_learned(make, tmp_path):
+    m = arena.Match([0, 1], 7, humans=(0,))
+    r = make(m, 1)
+    bots = {0: nexto(m, 0, 0.6), 1: r}
+    for _ in range(60):
+        m.run(bots, 5, every=2)
+        if any(m.score) and r.coach.minutes > 1:
+            break
+    r.retire()  # what RLBot calls when the match is stopped
+    saved = json.loads(next((tmp_path / "coach").glob("*.json")).read_text("utf-8"))["matches"]
+    assert len(saved) == 1 and saved[0]["goals"] == list(m.score) and any(m.score)
+    assert Profile("player0", tmp_path).levels["1v1"][1] == sum(m.score)
+
+
 def test_sim_the_person_changes_sides(make):
     """The game puts them on either side at first, and RLBot then on the right one."""
     m = arena.Match([1, 0, 1, 0], 4, humans=(3,))
@@ -134,3 +170,15 @@ def test_sim_the_person_changes_sides(make):
     m.run(bots, 0.5, every=2)
     assert [bool(b.scout) for b in bots.values()] == [True, False, False]
     assert bots[0].coach.mode == "2v2" and bots[0].scout.p.levels == {}
+
+
+def test_online_learns_only_with_both_people(make, monkeypatch):
+    monkeypatch.setenv("RIVAL_ONLINE", "1")
+    m = arena.Match([0, 1, 1], 3, humans=(0,))
+    a, b = make(m, 1), make(m, 2)
+    m.run({1: a, 2: b}, 3, every=2)
+    assert a.difficulty is None and a.tick_skip == handicap(rival.START_LEVEL)[0]
+    m = arena.Match([0, 1, 1, 0], 3, humans=(0, 3))
+    a, b = make(m, 1), make(m, 2)
+    m.run({1: a, 2: b}, 3, every=2)
+    assert a.difficulty and a.scout and not b.scout

@@ -96,7 +96,7 @@ def test_only_starts_known_matches(pages, mode):
     assert call(pages[2] + "/api/start", {"mode": mode}, X_Rival="1")[0] == 409
 
 
-@pytest.mark.parametrize("minutes", [0, 61, 2.5, "7", None, True])
+@pytest.mark.parametrize("minutes", [-1, 61, 2.5, "7", None, True])
 def test_refuses_odd_lengths(pages, minutes):
     code, text = call(pages[2] + "/api/start", {"mode": "1v1", "minutes": minutes}, X_Rival="1")
     assert code == 409 and "1 to 60" in text
@@ -106,6 +106,8 @@ def test_passes_the_length_on(pages):
     url = pages[2]
     call(url + "/api/start", {"mode": "2v2", "minutes": 7}, X_Rival="1")
     assert wait_for(url + "/api/status", "finished")["score"]["left"] == 420
+    call(url + "/api/start", {"mode": "2v2", "minutes": 0}, X_Rival="1")
+    assert wait_for(url + "/api/status", "finished")["score"]["left"] == 0
 
 
 def test_helper_needs_the_token(pages):
@@ -204,3 +206,20 @@ def test_no_match_starts_during_an_update(pages, tmp_path):
     assert matches.start("1v1") is None and matches.claim() is None
     matches.stop()
     matches.process.wait(20)
+
+
+def test_shows_what_is_not_ready(pages):
+    code, text = call(pages[2] + "/api/checks")
+    assert code == 200 and {"rlbot", "game", "eac"} <= {c["id"] for c in json.loads(text)["checks"]}
+
+
+def test_joins_only_an_address(pages, tmp_path):
+    url = pages[2]
+    (tmp_path / "run.py").write_text("import sys; sys.exit(' '.join(sys.argv[1:]))")
+    for wrong in ("", "my-pc", "1.2.3.4 --x", None):
+        code, text = call(url + "/api/start", {"mode": "join", "address": wrong}, X_Rival="1")
+        assert code == 409 and "not an address" in text
+    call(url + "/api/start", {"mode": "join", "address": " 100.1.2.3:7777"}, X_Rival="1")
+    assert wait_for(url + "/api/status", "failed")["problem"] == "join 100.1.2.3"
+    call(url + "/api/start", {"mode": "host"}, X_Rival="1")
+    assert wait_for(url + "/api/status", "failed")["problem"] == "host"

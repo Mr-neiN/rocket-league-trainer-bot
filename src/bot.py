@@ -50,7 +50,7 @@ class AdaptiveBot(Bot):
             self.scout.p.save()
             self.logger.info("Updated report:\n%s", self.scout.p.report())
         self.saved_at_end = w.ended
-        allowed = limits(self.difficulty.skill)
+        allowed = limits(self.difficulty.play)
         return self.brain.act(self.reaction.view(w, allowed.reaction), allowed)
 
     def retire(self):

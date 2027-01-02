@@ -1,78 +1,78 @@
 {
  "1v1": {
   "boost_empty": {
-   "value": 0.3016,
-   "spread": 0.066
+   "value": 0.2763,
+   "spread": 0.0633
   },
   "small_pads": {
-   "value": 8.3705,
-   "spread": 1.3602
+   "value": 10.5549,
+   "spread": 1.3482
   },
   "speed": {
-   "value": 1234.1483,
-   "spread": 70.9633
+   "value": 1412.6726,
+   "spread": 90.6808
   },
   "goal_side": {
-   "value": 0.7667,
-   "spread": 0.0461
+   "value": 0.7961,
+   "spread": 0.0352
   },
   "fifty": {
-   "value": 0.5,
-   "spread": 0.0723
+   "value": 0.5028,
+   "spread": 0.1137
   },
   "on_target": {
-   "value": 1.9417,
-   "spread": 0.6547
+   "value": 1.4494,
+   "spread": 0.4595
   },
   "high_touches": {
-   "value": 0.2188,
-   "spread": 0.206
+   "value": 0.2534,
+   "spread": 0.2612
   },
   "wall_touches": {
-   "value": 0.1953,
-   "spread": 0.1999
+   "value": 0.1505,
+   "spread": 0.1806
   },
   "kickoffs": {
-   "value": 0.5,
-   "spread": 0.1303
+   "value": 0.4639,
+   "spread": 0.1532
   }
  },
  "2v2": {
   "boost_empty": {
-   "value": 0.2259,
-   "spread": 0.0603
+   "value": 0.2826,
+   "spread": 0.0659
   },
   "small_pads": {
-   "value": 10.1747,
-   "spread": 1.275
+   "value": 11.4321,
+   "spread": 1.6638
   },
   "speed": {
-   "value": 1436.0874,
-   "spread": 87.6082
+   "value": 1511.311,
+   "spread": 87.7742
   },
   "slow": {
-   "value": 0.0565,
-   "spread": 0.0546
+   "value": 0.0421,
+   "spread": 0.0431
   },
   "goal_side": {
-   "value": 0.7129,
-   "spread": 0.0535
+   "value": 0.7466,
+   "spread": 0.0451
   },
   "fifty": {
-   "value": 0.5023,
-   "spread": 0.1515
+   "value": 0.5699,
+   "spread": 0.1428
   },
   "on_target": {
-   "value": 0.8452,
-   "spread": 0.4866
+   "value": 0.9627,
+   "spread": 0.3902
   },
   "high_touches": {
-   "value": 1.0527,
-   "spread": 0.6403
+   "value": 0.5382,
+   "spread": 0.3319
   },
   "kickoffs": {
-   "value": 0.5,
-   "spread": 0.3234
+   "value": 0.4444,
+   "spread": 0.2128
   }
  }
 }

@@ -13,7 +13,7 @@ HELPER = os.environ.get("HELPER_URL") or "http://host.docker.internal:8765"
 TOKEN = os.environ.get("HELPER_TOKEN", "")
 PASSWORD = os.environ.get("WEB_PASSWORD", "")
 LOCAL = ("localhost", "127.0.0.1")
-API = {"GET": ("/api/status", "/api/report"), "POST": ("/api/start", "/api/stop")}
+API = {"GET": ("/api/status", "/api/report", "/api/checks"), "POST": ("/api/start", "/api/stop")}
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -8,8 +8,8 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 }
 uv venv --clear --python 3.12 venv
 if ($LASTEXITCODE) { throw 'Could not create the Python environment.' }
-uv pip install --python venv\Scripts\python.exe --index-strategy unsafe-best-match -r requirements.txt
+uv pip install --python venv\Scripts\python.exe -r requirements.txt
 if ($LASTEXITCODE) { throw 'Installing the bots failed.' }
-.\venv\Scripts\python -c "import sys; sys.path[:0] = ['src']; import rival; print('Nexto loaded.')"
-if ($LASTEXITCODE) { throw 'Installed, but Nexto could not be loaded.' }
+.\venv\Scripts\python -c "import sys; sys.path[:0] = ['src']; import driver, rival; driver.Network(driver.BRAINS / 'galactus.npz', 0); print('The bots load.')"
+if ($LASTEXITCODE) { throw 'Installed, but the bots could not be loaded.' }
 Write-Host 'Ready. Start a match with: .\venv\Scripts\python run.py 1v1'

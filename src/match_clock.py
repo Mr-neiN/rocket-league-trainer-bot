@@ -17,11 +17,13 @@ BUILT_IN = {5: Length.FiveMinutes, 10: Length.TenMinutes, 20: Length.TwentyMinut
 
 
 def set_length(match: flat.MatchConfiguration, minutes: int) -> int | None:
-    """Prepares the match. Returns the minutes to time ourselves, or None if the game does it."""
+    """Prepares the match; 0 minutes is no limit. Returns the minutes to time ourselves, or None if there is no need."""
     if minutes in BUILT_IN:
         match.mutators.match_length = BUILT_IN[minutes]
         return None
     match.mutators.match_length = Length.Unlimited
+    if not minutes:
+        return None
     match.enable_rendering = flat.DebugRendering.OnByDefault  # to show the time left
     for player in match.player_configurations:
         if isinstance(player.variety, flat.CustomBot):
